@@ -142,8 +142,9 @@ describe("handleIdempotent", () => {
             return { status, body: { status } };
           },
         });
-      expect(await answer(422)).toMatchObject({ status: 422, body: { status: 422 } });
-      expect(await answer(500)).toMatchObject({ status: 500, body: { status: 500 } });
+      const outcome = "Idempotency-Key" in headers ? "not_stored" : "unkeyed";
+      expect(await answer(422)).toMatchObject({ status: 422, body: { status: 422 }, outcome });
+      expect(await answer(500)).toMatchObject({ status: 500, body: { status: 500 }, outcome });
       expect(saved).toEqual([]);
       expect(await answer(201)).toMatchObject({ status: 201 });
       expect(saved).toEqual([201]);

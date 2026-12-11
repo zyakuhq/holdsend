@@ -99,7 +99,8 @@ export interface HandleOptions<Tx> {
    * the key and replayed to every retry. Any other status is answered but
    * not stored: the transaction is rolled back and the key freed, so a retry
    * runs `create` again (a temporary failure must not be replayed forever).
-   * Throwing does the same.
+   * Throwing does the same. A request without a key is rolled back on a
+   * non-2xx too; it has no key to store or free.
    */
   create: (tx: Tx, context: { writtenAt: number | null; key: string | null }) => Promise<CreateResult>;
   /** Reject requests without a key (400 key_required). Default false: they run unkeyed. */

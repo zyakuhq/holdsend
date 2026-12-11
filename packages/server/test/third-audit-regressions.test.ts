@@ -79,6 +79,26 @@ describe("A1: a failed create is not replayed", () => {
     const { rows } = await lite.query("SELECT count(*)::int AS n FROM audit3_posts WHERE body = 'should not stay'");
     expect((rows[0] as { n: number }).n).toBe(0);
   });
+
+  it("rolls back what a failed create wrote without a key too (#122)", async () => {
+    await lite.exec("CREATE TABLE IF NOT EXISTS audit3_posts (id SERIAL PRIMARY KEY, body TEXT)");
+    const store = (await stores())[1]![1];
+    const answer = await handleIdempotent<Queryable>({
+      store: store as IdempotencyStore<Queryable>,
+      owner: "person-a",
+      operation: "post.create",
+      headers: {},
+      content: { text: "b" },
+      waitMs: 0,
+      create: async (tx) => {
+        await tx.query("INSERT INTO audit3_posts (body) VALUES ('unkeyed should not stay')");
+        return { status: 422, body: { code: "invalid" } };
+      },
+    });
+    expect(answer).toMatchObject({ status: 422, body: { code: "invalid" }, outcome: "unkeyed" });
+    const { rows } = await lite.query("SELECT count(*)::int AS n FROM audit3_posts WHERE body = 'unkeyed should not stay'");
+    expect((rows[0] as { n: number }).n).toBe(0);
+  });
 });
 
 describe("A4: replays carry the original response headers", () => {
