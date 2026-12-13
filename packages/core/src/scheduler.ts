@@ -31,6 +31,7 @@ export interface SchedulerOptions {
   /** Delays between passes while work remains. Default 2s, 5s, 15s, 30s, 60s (then 60s). */
   backoffMs?: number[];
   onReport?: (report: FlushReport | "skipped") => void;
+  /** Called after a failed pass, once its retry is scheduled. Errors it throws are not caught. */
   onError?: (err: unknown) => void;
 }
 

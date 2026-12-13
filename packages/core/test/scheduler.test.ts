@@ -33,7 +33,11 @@ describe("createFlushScheduler", () => {
   it("keeps retrying a failed pass when onError throws", async () => {
     vi.useFakeTimers();
     // The error onError throws is the app's own and still surfaces as an unhandled rejection.
-    const onUnhandled = () => undefined;
+    // Any listener stops vitest reporting rejections, so record them all and check them below.
+    const seen: unknown[] = [];
+    const onUnhandled = (reason: unknown) => {
+      seen.push(reason);
+    };
     process.on("unhandledRejection", onUnhandled);
     let calls = 0;
     const s = createFlushScheduler({
@@ -50,6 +54,9 @@ describe("createFlushScheduler", () => {
       s.kick();
       await vi.advanceTimersByTimeAsync(4500);
       expect(calls).toBe(5);
+      s.stop();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(seen.map((e) => (e as Error).message)).toEqual(Array(5).fill("logger broken"));
     } finally {
       s.stop();
       process.off("unhandledRejection", onUnhandled);
