@@ -33,8 +33,26 @@ describe("a pass that sends nothing (decision 0033)", () => {
     const before = store.updates;
     const report = await outbox.flush();
     expect(store.updates).toBe(before);
-    expect(report.nextCheckInMs).toBeGreaterThan(0);
+    // 503 is a "retry": the first retry delay (1 s), computed from the read copy.
+    expect(report.nextCheckInMs).toBe(1_000);
     expect(await outbox.list()).toHaveLength(1);
+  });
+
+  it("wakes for another sender's live claim without saving", async () => {
+    const { store, outbox } = setup(() => 201);
+    await outbox.add("post.create", { text: "a" });
+    await store.update((items) => {
+      for (const i of items) {
+        i.state = "sending";
+        i.claimedAt = Date.parse("2026-12-14T12:00:00.000Z");
+        i.claimToken = "another-tab";
+      }
+    });
+    const before = store.updates;
+    const report = await outbox.flush();
+    expect(store.updates).toBe(before);
+    // Default staleClaimMs is two minutes; the claim is looked at again just after.
+    expect(report.nextCheckInMs).toBe(120_000 + 1);
   });
 
   it("does not save when offline mid-flush, and still reports deferredOffline", async () => {
@@ -45,7 +63,24 @@ describe("a pass that sends nothing (decision 0033)", () => {
     const before = store.updates;
     const report = await outbox.flush();
     expect(report.deferredOffline).toBe(true);
+    expect(report.nextCheckInMs).toBeUndefined();
     expect(store.updates).toBe(before);
+  });
+
+  it("reports deferredOffline on the saving path too (offline after a send)", async () => {
+    let online = true;
+    const { store, outbox } = setup(() => {
+      online = false;
+      return 201;
+    }, () => online);
+    await outbox.add("post.create", { text: "a" });
+    await outbox.add("post.create", { text: "b" });
+    const report = await outbox.flush();
+    expect(report.sent).toBe(1);
+    expect(report.deferredOffline).toBe(true);
+    const left = await store.read();
+    expect(left).toHaveLength(1);
+    expect(left[0]!.state).not.toBe("sent");
   });
 
   it("does not save an empty queue", async () => {
