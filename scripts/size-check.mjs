@@ -6,8 +6,8 @@ import { build } from "esbuild";
 import { gzipSync } from "node:zlib";
 
 const BUDGETS = [
-  // 5,400 bytes since decision 0030 (reconnected() and decision 0031); 5,376 since 0014.
-  { name: "@holdsend/core", entry: "packages/core/dist/index.js", gzipBytes: 5400 },
+  // 5,440 bytes since decision 0033 (no save on an idle pass); 5,400 since 0030; 5,376 since 0014.
+  { name: "@holdsend/core", entry: "packages/core/dist/index.js", gzipBytes: 5440 },
   // The emergency subpath, with the parts of core it imports bundled in.
   { name: "@holdsend/core/emergency", entry: "packages/core/dist/emergency.js", gzipBytes: 6 * 1024 },
   // Drafts: a pure function with no imports.

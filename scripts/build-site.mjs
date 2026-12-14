@@ -86,6 +86,7 @@ export const PAGES = [
       ["0030 A reconnect makes items with no answer due again", "docs/decisions/0030-reconnect-clears-no-answer-backoff.md"],
       ["0031 A pause is not silence", "docs/decisions/0031-a-pause-is-not-silence.md"],
       ["0032 Background senders and reconnect", "docs/decisions/0032-background-senders-and-reconnect.md"],
+      ["0033 A pass that sends nothing does not save", "docs/decisions/0033-skip-the-idle-save.md"],
     ],
   ],
   [

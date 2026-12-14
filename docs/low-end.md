@@ -27,4 +27,6 @@ The number of writes is steady at three per item (one at add, two while sending)
 
 ## What is not decided
 
+Since decision 0033 a flush pass that sends nothing (every item waiting on its backoff, or the device offline) reads the queue but does not write it, so a waiting queue is no longer rewritten on every pass.
+
 A per-item store in the package would remove the growth, but it is a larger change with its own crash cases, and no one has asked for queues of that size yet. A test now pins the writes-per-item count so a change cannot make the cost worse by accident. A check on a real low-end Android phone is still open.

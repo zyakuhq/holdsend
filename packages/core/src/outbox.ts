@@ -350,12 +350,16 @@ export class Outbox<P = unknown> {
       this.emit();
     }
 
-    const waitMs = await this.store.update((items) => {
+    const finish = (items: OutboxItem<P>[]) => {
       pruneSent(items);
       const now = this.now();
       if (offline && items.some((i) => isSendable(i, now, this.policy, owner))) report.deferredOffline = true;
       return nextWakeMs(items, now, this.policy, owner);
-    });
+    };
+    // Save only when there is a sent item to prune: a pass that sent nothing
+    // would otherwise rewrite the whole queue unchanged (decision 0033).
+    const left = await this.store.read();
+    const waitMs = left.some((i) => i.state === "sent") ? await this.store.update(finish) : finish(left);
     if (waitMs !== undefined) report.nextCheckInMs = waitMs;
     return report;
   }
