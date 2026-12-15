@@ -87,6 +87,7 @@ export const PAGES = [
       ["0031 A pause is not silence", "docs/decisions/0031-a-pause-is-not-silence.md"],
       ["0032 Background senders and reconnect", "docs/decisions/0032-background-senders-and-reconnect.md"],
       ["0033 A pass that sends nothing does not save", "docs/decisions/0033-skip-the-idle-save.md"],
+      ["0034 A pass that starts replaces the one scheduled", "docs/decisions/0034-a-pass-replaces-the-scheduled-one.md"],
     ],
   ],
   [

@@ -63,11 +63,16 @@ export function createFlushScheduler(options: SchedulerOptions): FlushScheduler 
   let again = false;
   let stopped = false;
 
+  const clear = () => {
+    if (timer !== null) timers.clearTimeout(timer);
+    timer = null;
+  };
+
   const later = () => {
     if (stopped) return;
     const delay = backoff[Math.min(step, backoff.length - 1)] ?? 60_000;
     step += 1;
-    if (timer !== null) timers.clearTimeout(timer);
+    clear();
     timer = timers.setTimeout(() => {
       timer = null;
       void pass();
@@ -76,7 +81,7 @@ export function createFlushScheduler(options: SchedulerOptions): FlushScheduler 
 
   const at = (ms: number) => {
     if (stopped) return;
-    if (timer !== null) timers.clearTimeout(timer);
+    clear();
     timer = timers.setTimeout(() => {
       timer = null;
       void pass();
@@ -90,6 +95,10 @@ export function createFlushScheduler(options: SchedulerOptions): FlushScheduler 
       return;
     }
     if (!isOnline()) return;
+    // This pass replaces any scheduled one and schedules its own follow-up.
+    // Without this, a pass that failed while a kick was folded in left its
+    // retry timer set, and one extra pass ran after the folded-in pass.
+    clear();
     running = true;
     try {
       const report = await options.flush();
@@ -121,16 +130,12 @@ export function createFlushScheduler(options: SchedulerOptions): FlushScheduler 
     kick() {
       if (stopped) return;
       step = 0;
-      if (timer !== null) {
-        timers.clearTimeout(timer);
-        timer = null;
-      }
+      clear();
       void pass();
     },
     stop() {
       stopped = true;
-      if (timer !== null) timers.clearTimeout(timer);
-      timer = null;
+      clear();
     },
   };
 }
