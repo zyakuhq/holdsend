@@ -12,7 +12,11 @@ When that happened, completing the record failed (`unsupported Unicode escape se
 
 `PostgresIdempotencyStore` writes the answer body and headers through `jsonbText`, which replaces each NUL and lone surrogate, in strings and in keys, with U+FFFD (the replacement character) and keeps everything else. JSON that JSONB accepts is written exactly as `JSON.stringify` writes it.
 
-The first answer, which the handler returns from `create` directly, is unchanged. Only a replay from Postgres can differ, and only in those characters.
+When two keys of one object become the same after the replacement, the first one stays and the others are dropped from the stored copy (rare; the alternative, inventing new key names, would change the answer more). `resourceRef` goes into a `TEXT` column, which refuses NUL too, so it gets the same replacement, in `completeInTransaction` and in `tombstoneResource`, so a tombstone by the same reference still finds its record.
+
+The first answer, which the handler returns from `create` directly, is unchanged. Only a replay from Postgres can differ: in those characters, and in keys that collided. `owner` and `operation` are not changed: a NUL there fails the claim before `create` runs, so nothing is written, and those values come from the app's own code.
+
+Reviewed by a separate agent: no blocker; its findings (colliding keys, `resourceRef`, the memory store note, tests for headers and collisions) are in. Not changed: `jsonbText` has no depth limit of its own (a body nested thousands deep with a NUL overflows the stack, as before).
 
 ## Options not taken
 
@@ -26,4 +30,4 @@ The request content is only hashed, never stored, so it is unaffected. But the a
 
 ## Tests
 
-`packages/server/test/jsonb-unstorable.test.ts`: for the memory and Postgres (PGlite) stores, an answer with a NUL, a lone high surrogate, a lone low surrogate, and a NUL in a key is created once and replayed (the four Postgres cases fail on the old code); `jsonbText` leaves storable JSON byte for byte, keeps a key named `__proto__`, and its output is accepted by JSONB.
+`packages/server/test/jsonb-unstorable.test.ts`: for the memory and Postgres (PGlite) stores, an answer with a NUL, a lone high surrogate, a lone low surrogate, a NUL in a key, and two keys that become the same, with a header and a `resourceRef` that need replacing, is created once and replayed (the Postgres cases fail on the old code); a tombstone by a `resourceRef` with a NUL finds its record; `jsonbText` leaves storable JSON byte for byte, keeps a key named `__proto__`, and its output is accepted by JSONB.

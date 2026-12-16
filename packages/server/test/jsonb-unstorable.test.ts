@@ -56,7 +56,7 @@ describe.each([
         content: { text: "synthetic" },
         create: async () => {
           creates += 1;
-          return { status: 201, body, headers: { "x-note": "1" } };
+          return { status: 201, body, headers: { "x-note": "1", "x-title": "t\ud83d" }, resourceRef: "note\u00001" };
         },
       });
     const first = await call();
@@ -67,8 +67,26 @@ describe.each([
     expect(again.status).toBe(201);
     expect(again.body).toEqual(replaced ? stored : body);
     expect(again.headers["x-note"]).toBe("1");
+    expect(again.headers["x-title"]).toBe(replaced ? "t\ufffd" : "t\ud83d");
     expect(creates).toBe(1);
   });
+});
+
+it("a resourceRef with a NUL is stored, and tombstoning by it still finds the record", async () => {
+  const store = await postgres();
+  const call = () =>
+    handleIdempotent({
+      store,
+      owner: "person-a",
+      operation: "note.create",
+      headers: { "idempotency-key": "key-jsonb-00000002" },
+      content: { text: "synthetic" },
+      create: async () => ({ status: 201, body: { id: 1 }, resourceRef: "note\u00001" }),
+    });
+  expect((await call()).outcome).toBe("created");
+  const gone = await store.transaction((tx) => store.tombstoneResource(tx, { owner: "person-a", operation: "note.create", resourceRef: "note\u00001" }));
+  expect(gone).toBe(1);
+  expect((await call()).outcome).toBe("gone");
 });
 
 describe("jsonbText", () => {
