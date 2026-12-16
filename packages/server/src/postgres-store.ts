@@ -10,6 +10,7 @@
  * migrations).
  */
 import { newKey } from "@holdsend/core";
+import { jsonbText } from "./jsonb.js";
 import {
   ClaimLostError,
   type ClaimInput,
@@ -270,10 +271,10 @@ export class PostgresIdempotencyStore implements IdempotencyStore<Queryable> {
         input.key,
         input.token,
         input.result.status,
-        JSON.stringify(input.result.body ?? null),
+        jsonbText(input.result.body ?? null),
         input.resourceRef ?? null,
         expiresAt,
-        input.result.headers === undefined ? null : JSON.stringify(input.result.headers),
+        input.result.headers === undefined ? null : jsonbText(input.result.headers),
       ],
     );
     if (touched(updated) !== 1) throw new ClaimLostError();

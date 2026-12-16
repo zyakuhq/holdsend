@@ -88,6 +88,7 @@ export const PAGES = [
       ["0032 Background senders and reconnect", "docs/decisions/0032-background-senders-and-reconnect.md"],
       ["0033 A pass that sends nothing does not save", "docs/decisions/0033-skip-the-idle-save.md"],
       ["0034 A pass that starts replaces the one scheduled", "docs/decisions/0034-a-pass-replaces-the-scheduled-one.md"],
+      ["0035 Answers that JSONB cannot hold", "docs/decisions/0035-answers-jsonb-cannot-hold.md"],
     ],
   ],
   [

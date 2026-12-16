@@ -11,6 +11,7 @@
 import { readDraft, type DraftState, type DraftUpdate } from "@holdsend/core/drafts";
 import { handleIdempotent, type HeaderSource, type IdempotentAnswer } from "./handler.js";
 import { onMemoryCommit, type MemoryTx } from "./memory-store.js";
+import { storableJson, wellFormed } from "./jsonb.js";
 import type { Queryable } from "./postgres-store.js";
 import type { IdempotencyStore } from "./types.js";
 
@@ -36,20 +37,6 @@ const MAX_RESOLVES = 100;
 const MAX_TEXT = 200;
 const MAX_PAYLOAD_BYTES = 256 * 1024;
 const MAX_INT4 = 2147483647;
-
-const LONE_SURROGATE = /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/;
-const wellFormed = (v: string): boolean => !LONE_SURROGATE.test(v);
-
-/** True when a value is plain JSON that Postgres JSONB can store: no NUL, no lone surrogate, and every number finite. */
-function storableJson(v: unknown, depth = 0): boolean {
-  if (depth > 64) return false;
-  if (v === null || typeof v === "boolean") return true;
-  if (typeof v === "number") return Number.isFinite(v);
-  if (typeof v === "string") return !v.includes("\u0000") && wellFormed(v);
-  if (Array.isArray(v)) return v.every((x) => storableJson(x, depth + 1));
-  if (typeof v === "object") return Object.entries(v as object).every(([k, x]) => storableJson(k, depth + 1) && storableJson(x, depth + 1));
-  return false;
-}
 
 /** Bytes of a well-formed string in UTF-8. */
 function utf8Length(v: string): number {
