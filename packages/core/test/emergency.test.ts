@@ -430,3 +430,92 @@ describe("phase 2 audit, open items (2026-11-03)", () => {
     expect(await emergency.outbox.list()).toHaveLength(1);
   });
 });
+
+describe("EmergencyOutbox: pre-audit review (2026-12-18)", () => {
+  it("a repeated tap matches a message stuck with no answer, which may already be on the server", async () => {
+    const clock = { t: T0 };
+    const server = new FakeServer();
+    const lose = server.sender({ loseResponses: 1 });
+    const deliver = server.sender();
+    let mode: "lose" | "busy" | "ok" = "lose";
+    const emergency = new EmergencyOutbox({
+      store: new MemoryStore(),
+      now: () => clock.t,
+      policy: { claimRenewMs: 0, maxAttempts: 2, retryDelaysMs: [0] },
+      send: async (item, ctx) => {
+        if (mode === "ok") return deliver(item, ctx);
+        if (mode === "busy") return { type: "retry" };
+        mode = "busy";
+        return lose(item, ctx); // the server stores it, the answer is lost
+      },
+    });
+    const first = await emergency.write("Trapped on the roof", { owner: "p1" });
+    await emergency.outbox.flush();
+    clock.t += MIN;
+    await emergency.outbox.flush();
+    clock.t += MIN;
+    await emergency.outbox.flush();
+    const [entry] = await emergency.outbox.list();
+    expect(entry).toMatchObject({ status: "stuck", item: { stuckReason: "attempts_exhausted" } });
+    expect(server.created).toHaveLength(1);
+    // The person taps Send again: the same message, not a second copy.
+    const again = await emergency.write("trapped on the roof", { owner: "p1" });
+    expect(again).toMatchObject({ duplicate: true, held: false, item: { key: first.item.key } });
+    // And it still counts as waiting, so different words are held.
+    expect((await emergency.write("Water rising", { owner: "p1" })).held).toBe(true);
+    mode = "ok";
+    expect(await emergency.outbox.retry(first.item.key)).toMatchObject({ ok: true, key: first.item.key });
+    await emergency.outbox.flush();
+    expect(server.created).toHaveLength(1);
+    expect((await emergency.outbox.list()).map((e) => e.item.payload.text)).toEqual(["Water rising"]);
+  });
+
+  it("a store that runs decide twice keeps only the last run's hold", async () => {
+    const { emergency } = setup();
+    await emergency.write("Trapped on the roof", { owner: "p1" });
+    // The stale list holds a waiting message, so the first run says "hold";
+    // the real list is empty, so the last run says nothing.
+    const staleItems = (await emergency.outbox.list()).map((e) => e.item);
+    const store = new MemoryStore<EmergencyMessage>();
+    const retrying = {
+      read: () => store.read(),
+      isDurable: () => store.isDurable(),
+      update<T>(fn: (items: OutboxItem<EmergencyMessage>[]) => T): Promise<T> {
+        fn(structuredClone(staleItems));
+        return store.update(fn);
+      },
+    };
+    const sent: string[] = [];
+    const other = new EmergencyOutbox({
+      store: retrying,
+      send: async (item) => (sent.push(item.payload.text), { type: "sent" }),
+      now: () => T0,
+      policy: { claimRenewMs: 0 },
+    });
+    const r = await other.write("Water rising", { owner: "p1" });
+    expect(r).toMatchObject({ duplicate: false, held: false });
+    expect(r.item.held).toBeUndefined();
+    expect((await store.read())[0]?.held).toBeUndefined();
+    await other.outbox.flush();
+    expect(sent).toEqual(["Water rising"]);
+  });
+
+  it("counts maxLength in characters, so an emoji counts once", async () => {
+    const { emergency } = setup({ maxLength: 3 });
+    expect((await emergency.write("\u{1F198}\u{1F198}\u{1F198}")).item.payload.text).toBe("\u{1F198}\u{1F198}\u{1F198}");
+    await expect(emergency.write("\u{1F198}\u{1F198}\u{1F198}\u{1F198}")).rejects.toThrow(/at most 3/);
+  });
+
+  it("Send all leaves a message whose key the server refused for its own Send", async () => {
+    const { emergency, clock } = setup({ autoSend: "all", send: async () => ({ type: "conflict" }) });
+    const conflict = await emergency.write("Old words", { owner: "p1" });
+    await emergency.outbox.flush();
+    expect((await emergency.outbox.list())[0]?.item.stuckReason).toBe("key_conflict");
+    clock.t += DAY + MIN;
+    const old = await emergency.write("Second", { owner: "p1", writtenAt: T0 });
+    expect((await emergency.outbox.list()).map((e) => e.status)).toEqual(["needs_confirmation", "needs_confirmation"]);
+    expect(await emergency.sendAll("p1")).toEqual([old.item.key]);
+    const own = await emergency.send(conflict.item.key);
+    expect(own).toMatchObject({ ok: true, newKey: true });
+  });
+});

@@ -1,6 +1,6 @@
 # 0007: Emergency messages
 
-Date: 2026-10-29. Status: accepted.
+Date: 2026-10-29. Status: accepted. Amended by [0036](0036-emergency-messages-review.md) (which stuck messages count, `maxLength` in characters).
 
 ## Context
 

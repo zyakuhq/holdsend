@@ -30,7 +30,7 @@ export interface EmergencyOutboxOptions extends OutboxOptions<EmergencyMessage> 
   autoSend?: "first" | "all" | "none";
   /** The same words, written this close to a waiting message, are that message. Default ten minutes. 0 turns it off. */
   dedupeWithinMs?: number;
-  /** Longest text accepted, in characters. Default 1,000. */
+  /** Longest text accepted, in characters (code points: an emoji counts once). Default 1,000. */
   maxLength?: number;
   /** Defaults to the core policy, except confirmAfterMs: one day. */
   policy?: PolicyOptions;
@@ -50,7 +50,11 @@ export interface WriteOptions {
 
 export interface WriteResult {
   item: OutboxItem<EmergencyMessage>;
-  /** The same words were already waiting: nothing new was queued, and `item` is that message. */
+  /**
+   * The same words were already waiting: nothing new was queued, and `item`
+   * is that message. It may be stuck with no answer (it may be on the
+   * server): show its status, and offer Try again rather than a new copy.
+   */
   duplicate: boolean;
   /** Queued, but held: it goes only when the person sends it (`send(key)` or `sendAll()`). */
   held: boolean;
@@ -95,7 +99,8 @@ export class EmergencyOutbox {
     if (typeof text !== "string") throw new TypeError("text must be a string");
     const trimmed = text.trim();
     if (trimmed === "") throw new TypeError("text must not be empty");
-    if (trimmed.length > this.maxLength) throw new RangeError(`text must be at most ${this.maxLength} characters`);
+    // Counted in characters (code points), so an emoji counts once.
+    if ([...trimmed].length > this.maxLength) throw new RangeError(`text must be at most ${this.maxLength} characters`);
     const at = this.now();
     const writtenAt = Math.min(options.writtenAt ?? at, at);
     if ((options.writtenAt ?? at) - at > this.policy.staleClaimMs) throw new RangeError("writtenAt must not be in the future");
@@ -112,10 +117,15 @@ export class EmergencyOutbox {
         duplicate = false;
         held = false;
         const now = this.now();
-        // A stuck message waits for the person to retry or discard it; it is
-        // neither "the same message" nor a reason to hold a new one.
+        // A message the server refused (or whose key it refused) waits for
+        // the person to retry or discard it; it is neither "the same message"
+        // nor a reason to hold a new one. A message stuck with no answer may
+        // be on the server, so it still counts: a new copy could arrive twice.
         const mine = queued.filter(
-          (i) => i.kind === EMERGENCY_KIND && i.owner === options.owner && statusOf(i, now, this.policy) !== "stuck",
+          (i) =>
+            i.kind === EMERGENCY_KIND &&
+            i.owner === options.owner &&
+            !(statusOf(i, now, this.policy) === "stuck" && (i.stuckReason === "refused" || i.stuckReason === "key_conflict")),
         );
         const same =
           this.dedupeWithinMs > 0
@@ -150,13 +160,18 @@ export class EmergencyOutbox {
 
   /**
    * The person pressed Send all: approves every message waiting for them,
-   * oldest first, including any waiting because of their age, so show when
-   * each was written next to the button. Returns the keys approved, in order.
+   * oldest first, including any waiting because of their age (a stuck one
+   * over that age too, tried again with its key), so show when each was
+   * written next to the button. Not one whose key the server refused: that
+   * needs a new key, so it waits for its own `send(key)`. Returns the keys
+   * approved, in order.
    * Flush (or kick auto-flush) afterwards.
    */
   async sendAll(owner?: string): Promise<string[]> {
     const waiting = (await this.outbox.list()).filter(
-      (e) => e.status === "needs_confirmation" && e.item.kind === EMERGENCY_KIND && e.item.owner === owner,
+      // A key the server refused needs a new key, which only the person's own
+      // Send (`send(key)`, which reports `newKey`) should decide.
+      (e) => e.status === "needs_confirmation" && e.item.kind === EMERGENCY_KIND && e.item.owner === owner && e.item.stuckReason !== "key_conflict",
     );
     const approved: string[] = [];
     for (const { item } of waiting) {

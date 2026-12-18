@@ -189,7 +189,9 @@ export class Outbox<P = unknown> {
         if (!found) throw new Error("decide must return a queued item");
         return clone(found);
       }
+      // A store may run this more than once: only the last run's decision stays.
       if (decided === "hold") item.held = true;
+      else delete item.held;
       items.push(item);
       return undefined;
     });
