@@ -500,10 +500,10 @@ describe("EmergencyOutbox: pre-audit review (2026-12-18)", () => {
     expect(sent).toEqual(["Water rising"]);
   });
 
-  it("counts maxLength in characters, so an emoji counts once", async () => {
-    const { emergency } = setup({ maxLength: 3 });
-    expect((await emergency.write("\u{1F198}\u{1F198}\u{1F198}")).item.payload.text).toBe("\u{1F198}\u{1F198}\u{1F198}");
-    await expect(emergency.write("\u{1F198}\u{1F198}\u{1F198}\u{1F198}")).rejects.toThrow(/at most 3/);
+  it("counts maxLength in UTF-16 code units, as a textarea and the server do", async () => {
+    const { emergency } = setup({ maxLength: 4 });
+    expect((await emergency.write("\u{1F198}\u{1F198}")).item.payload.text).toBe("\u{1F198}\u{1F198}");
+    await expect(emergency.write("\u{1F198}\u{1F198}\u{1F198}")).rejects.toThrow(/at most 4/);
   });
 
   it("Send all leaves a message whose key the server refused for its own Send", async () => {

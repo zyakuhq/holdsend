@@ -274,10 +274,17 @@ $("compose").addEventListener("submit", (event) => {
   const text = $("text").value;
   if (!text.trim()) return;
   void act(async () => {
-    const { duplicate, held } = await emergency.write(text, { owner });
+    const { item, duplicate, held } = await emergency.write(text, { owner });
     $("text").value = "";
     await registerBackgroundSync();
-    if (duplicate) return "This message is already waiting. It will be sent once.";
+    if (duplicate) {
+      // The same message may be stuck (no answer, it may be on the server):
+      // it goes again only when the person presses Try again on it.
+      const entry = (await outbox.list()).find((e) => e.item.key === item.key);
+      if (entry?.status === "stuck") return "This message is already saved but could not be sent. Press Try again on it.";
+      if (held) return "This message is already waiting until you press Send.";
+      return "This message is already waiting. It will be sent once.";
+    }
     if (held) return "Saved. An earlier message is still waiting, so this one waits until you press Send.";
     return isOnline() ? "" : "Saved on this device. It will be sent by itself when the connection returns.";
   });

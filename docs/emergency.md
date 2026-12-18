@@ -40,7 +40,8 @@ const emergency = new EmergencyOutbox({
 const flusher = startAutoFlush(emergency.outbox, { owner: userId, lock: new SenderLock({ name: "my-app-emergency" }) });
 
 const { item, duplicate, held } = await emergency.write(text, { owner: userId });
-// duplicate: the same message was already waiting; show that one.
+// duplicate: the same message was already waiting; show that one. If its status is
+// "stuck", it goes only when the person presses Try again (outbox.retry).
 // held: it waits for the person; show Send and Send all.
 flusher.kick();
 
@@ -50,7 +51,7 @@ await emergency.sendAll(userId);
 flusher.kick();
 ```
 
-`emergency.outbox` is an ordinary `Outbox`: use its `list()`, `subscribe()`, `flush()`, `cancel()` and `discard()`. A held message has the status `"needs_confirmation"`, like a message waiting because of its age. `emergency.send(key)` and `emergency.sendAll(owner)` are the person's Send and Send all. They only approve: flush or kick auto-flush afterwards. Send all also approves messages waiting because of their age, including one stuck over a day ago (tried again with its key), so show when each was written next to it. It leaves out a message whose key the server refused: that one needs a new key, so give it its own Send, which reports `newKey: true`. `maxLength` counts characters (code points), so an emoji counts once.
+`emergency.outbox` is an ordinary `Outbox`: use its `list()`, `subscribe()`, `flush()`, `cancel()` and `discard()`. A held message has the status `"needs_confirmation"`, like a message waiting because of its age. `emergency.send(key)` and `emergency.sendAll(owner)` are the person's Send and Send all. They only approve: flush or kick auto-flush afterwards. Send all also approves messages waiting because of their age, including a stuck one written over a day ago (tried again with its key), so show when each was written next to it. It leaves out a message whose key the server refused: that one needs a new key, so give it its own Send, which reports `newKey: true`. `maxLength` counts UTF-16 code units (JavaScript's `length`, like a textarea's `maxlength`), so an emoji counts two or more; count the same way on your server.
 
 On React Native, use `new KeyValueStore(AsyncStorage, { key: "my-app:emergency" })` so the queue has its own key.
 

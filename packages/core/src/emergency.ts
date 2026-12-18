@@ -30,7 +30,11 @@ export interface EmergencyOutboxOptions extends OutboxOptions<EmergencyMessage> 
   autoSend?: "first" | "all" | "none";
   /** The same words, written this close to a waiting message, are that message. Default ten minutes. 0 turns it off. */
   dedupeWithinMs?: number;
-  /** Longest text accepted, in characters (code points: an emoji counts once). Default 1,000. */
+  /**
+   * Longest text accepted, in UTF-16 code units (JavaScript's `length`, as a
+   * textarea's `maxlength` and most servers count): an emoji counts two or
+   * more. Default 1,000.
+   */
   maxLength?: number;
   /** Defaults to the core policy, except confirmAfterMs: one day. */
   policy?: PolicyOptions;
@@ -99,8 +103,7 @@ export class EmergencyOutbox {
     if (typeof text !== "string") throw new TypeError("text must be a string");
     const trimmed = text.trim();
     if (trimmed === "") throw new TypeError("text must not be empty");
-    // Counted in characters (code points), so an emoji counts once.
-    if ([...trimmed].length > this.maxLength) throw new RangeError(`text must be at most ${this.maxLength} characters`);
+    if (trimmed.length > this.maxLength) throw new RangeError(`text must be at most ${this.maxLength} characters`);
     const at = this.now();
     const writtenAt = Math.min(options.writtenAt ?? at, at);
     if ((options.writtenAt ?? at) - at > this.policy.staleClaimMs) throw new RangeError("writtenAt must not be in the future");
@@ -125,7 +128,7 @@ export class EmergencyOutbox {
           (i) =>
             i.kind === EMERGENCY_KIND &&
             i.owner === options.owner &&
-            !(statusOf(i, now, this.policy) === "stuck" && (i.stuckReason === "refused" || i.stuckReason === "key_conflict")),
+            !(i.state === "stuck" && (i.stuckReason === "refused" || i.stuckReason === "key_conflict")),
         );
         const same =
           this.dedupeWithinMs > 0
