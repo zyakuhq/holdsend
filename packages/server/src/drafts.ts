@@ -118,10 +118,17 @@ export class MemoryDraftLog implements DraftLog<MemoryTx> {
 
 const IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_]{0,62}$/;
 
-/** The DDL for the Postgres draft log. Safe to run on every deploy. */
+/**
+ * The DDL for the Postgres draft log. Safe to run on every deploy, also from
+ * several instances at once: an advisory lock makes the second wait instead
+ * of failing on a catalog unique index. One `DO` statement, so it runs through
+ * any `query` (also a prepared one, as PGlite's); do not split it on `;`.
+ */
 export function postgresDraftSchema(table = "holdsend_draft_updates"): string {
   if (!IDENTIFIER.test(table)) throw new TypeError(`invalid table name: ${table}`);
   return `
+DO $holdsend$ BEGIN
+PERFORM pg_advisory_xact_lock(hashtextextended('holdsend_draft_schema:${table}', 0));
 CREATE TABLE IF NOT EXISTS "${table}" (
   owner      TEXT NOT NULL,
   draft_id   TEXT NOT NULL,
@@ -137,6 +144,7 @@ CREATE TABLE IF NOT EXISTS "${table}" (
   PRIMARY KEY (owner, draft_id, id),
   UNIQUE (owner, draft_id, rev)
 );
+END $holdsend$;
 `.trim();
 }
 

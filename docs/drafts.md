@@ -26,7 +26,7 @@ const state = await readDraftState(log, session.userId, "d1");
 // state.conflicted, state.heads, state.latest; plain JSON, so it can be sent as is
 ```
 
-For Postgres, run `postgresDraftSchema()` once and use `new PostgresDraftLog({ db })` with `PostgresIdempotencyStore`. The update and its idempotency record commit together.
+For Postgres, run `postgresDraftSchema()` at startup (several instances at once are fine) and use `new PostgresDraftLog({ db })` with `PostgresIdempotencyStore`. The update and its idempotency record commit together.
 
 ## Rules for your app
 
@@ -55,7 +55,7 @@ const both = resolveLinks(state, { seenIds: idsTheTextWasMadeFrom });
 
 `editLinks` never closes a head, and never builds on a head the person did not load. Keep track of what the edit box was filled from and pass that: if another device wrote on it meanwhile, the new edit and theirs show as a conflict, instead of yours silently replacing theirs as the current version. After a save, the box holds your own update: pass it next, with its `baseRev` (the revision it was written on). If it never reaches the server, because a person discarded it or the server refused it, the next edit falls back to that revision; without `baseRev` it starts a second line, which shows as a conflict. The notes example keeps this in `textFrom`.
 
-`resolveLinks` closes heads, so call it only after a person has seen the heads side by side. `seenIds` is required: only those heads are closed, and a head that arrived meanwhile stays open for the next look. For a combined version, pass the heads its text was made from, not every head drawn since; a head drawn while the person typed is not in their text. Without `chosenId` the update sits on the newest open head in `seenIds`. It throws when `chosenId` is not an open head in `seenIds`, or when none of `seenIds` is still open (show the heads again).
+`resolveLinks` closes heads, so call it only after a person has seen the heads side by side. `seenIds` is required: only those heads are closed, and a head that arrived meanwhile stays open for the next look. For a combined version, pass the heads its text was made from, not every head drawn since; a head drawn while the person typed is not in their text. Without `chosenId` the update sits on the newest open head in `seenIds`. It throws when `chosenId` is not an open head in `seenIds`, when none of `seenIds` is still open (show the heads again), or when it would settle more than 100 other heads, which the server refuses (settle in steps of at most 101 seen heads).
 
 ## Limits
 
@@ -65,5 +65,5 @@ const both = resolveLinks(state, { seenIds: idsTheTextWasMadeFrom });
 - Every update is kept, so storage grows with edits. Nothing prunes it yet.
 - A `null` payload is stored as no payload, and `writtenAt: null` counts as absent.
 - An update id is the idempotency key. While its idempotency record lives, the same id with different content is refused as a conflict. After `completedTtlMs` has purged the record, the log answers the same id with the update it already stored, so never reuse an id for new content.
-- If you write a `DraftLog` for another database: a method added to that interface after 1.0 will be optional, so your log keeps working.
+- If you write a `DraftLog` for another database: a method added to that interface after 1.0 will be optional, so your log keeps working. Compare owner, draft id and update id exactly (a binary collation: not case- or accent-insensitive, no trimmed trailing spaces), and make the columns wide enough for a 128-character id, and for draft ids, owners, reasons and base ids of 200 UTF-16 code units (up to 600 bytes of UTF-8). Otherwise a new edit is taken for a retry of another and dropped while the device is told it was stored. Run your log through `test/draft-log-contract.ts`, which checks both.
 - The conflict screen is an example, not a library component: see `/drafts` in [examples/notes](../examples/notes) (`src/drafts-client.mjs`). It shows every open version side by side, lets a person keep one or write a version using both, and refuses to settle while this device still has unsent edits. It sends only while the page is open (no background sending for drafts yet).

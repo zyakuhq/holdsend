@@ -90,6 +90,7 @@ export const PAGES = [
       ["0034 A pass that starts replaces the one scheduled", "docs/decisions/0034-a-pass-replaces-the-scheduled-one.md"],
       ["0035 Answers that JSONB cannot hold", "docs/decisions/0035-answers-jsonb-cannot-hold.md"],
       ["0036 Emergency messages, reviewed before the audit", "docs/decisions/0036-emergency-messages-review.md"],
+      ["0037 Drafts on two devices, reviewed before the audit", "docs/decisions/0037-drafts-review.md"],
     ],
   ],
   [

@@ -414,6 +414,19 @@ describe("device-side links", () => {
     expect(() => resolveLinks(s, undefined as never)).toThrow(/seenIds/);
   });
 
+  it("resolveLinks refuses to settle more than 100 other heads at once (the server refuses such an update), and 101 seen heads settle", () => {
+    const a = u(1, null);
+    const heads = Array.from({ length: 102 }, (_, i) => u(2 + i, 1, { baseId: a.id }));
+    const s = readDraft([a, ...heads], D);
+    expect(() => resolveLinks(s, { seenIds: heads.map((h) => h.id) })).toThrow(RangeError);
+    const step = resolveLinks(s, { seenIds: heads.slice(0, 101).map((h) => h.id) });
+    expect(step.resolves).toHaveLength(100);
+    const settled = u(104, null, { ...step, reason: "resolve" });
+    const next = readDraft([a, ...heads, settled], D);
+    expect(next.heads.map((h) => h.id)).toEqual([heads[101]!.id, settled.id]);
+    expect(resolveLinks(next, { seenIds: next.heads.map((h) => h.id) }).resolves).toEqual([heads[101]!.id]);
+  });
+
   it("an own edit that never arrives leaves the next edit on its base revision, not a new root", () => {
     const a = u(1, null);
     const lost = { id: "lost", baseRev: 1 }; // discarded, or refused by the server

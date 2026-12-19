@@ -74,7 +74,10 @@ type Flaw =
   | "finds a retry by id alone"
   | "keeps the caller's object"
   | "returns its own objects"
-  | "lists updates still in a transaction";
+  | "lists updates still in a transaction"
+  | "drops writtenAt 0"
+  | "compares ids without case or accents"
+  | "keeps 64 characters of an id";
 
 interface Tx {
   changes: (() => void)[];
@@ -94,7 +97,16 @@ class FlawedLog implements DraftLog<Tx> {
     return this.flaw === f;
   }
 
-  private key(owner: string, draftId: string) {
+  /** What a database column with a lax collation or a narrow width would compare. */
+  private col(v: string): string {
+    if (this.has("compares ids without case or accents")) return v.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trimEnd();
+    if (this.has("keeps 64 characters of an id")) return v.slice(0, 64);
+    return v;
+  }
+
+  private key(rawOwner: string, rawDraftId: string) {
+    const owner = this.col(rawOwner);
+    const draftId = this.col(rawDraftId);
     return this.has("joins owner and draft with a colon") ? `${owner}:${draftId}` : JSON.stringify([owner, draftId]);
   }
 
@@ -107,7 +119,7 @@ class FlawedLog implements DraftLog<Tx> {
     const list = this.committed.get(k) ?? [];
     if (!this.has("appends a retry again")) {
       const pool = this.has("finds a retry by id alone") ? [...this.committed.values()].flat() : list;
-      const existing = pool.find((x) => x.id === u.id) ?? (this.has("remembers a rolled-back id") ? this.pending.get(k)?.find((x) => x.id === u.id) : undefined);
+      const existing = pool.find((x) => this.col(x.id) === this.col(u.id)) ?? (this.has("remembers a rolled-back id") ? this.pending.get(k)?.find((x) => x.id === u.id) : undefined);
       if (existing) return this.has("replays with the new content") ? { ...copy(u), rev: existing.rev } : this.out(existing);
     }
     let rev: number;
@@ -121,7 +133,7 @@ class FlawedLog implements DraftLog<Tx> {
     if (u.baseRev != null) stored.baseRev = u.baseRev;
     if (u.baseId != null) stored.baseId = u.baseId;
     if (u.resolves?.length && !this.has("drops resolves")) stored.resolves = [...u.resolves];
-    if (u.writtenAt != null) stored.writtenAt = this.has("stores writtenAt in seconds") ? Math.floor(u.writtenAt / 1000) : u.writtenAt;
+    if (u.writtenAt != null && !(this.has("drops writtenAt 0") && u.writtenAt === 0)) stored.writtenAt = this.has("stores writtenAt in seconds") ? Math.floor(u.writtenAt / 1000) : u.writtenAt;
     if (u.payload != null && !(this.has("drops a payload that is not an object") && typeof u.payload !== "object")) {
       stored.payload = this.has("keeps the caller's object") ? u.payload : copy(u.payload);
       const text = (stored.payload as { text?: unknown }).text;
@@ -207,6 +219,9 @@ const caughtBy: Record<Flaw, [check: string, failure: string]> = {
   "finds a retry by id alone": ["the same id under another draft or owner is another update", "the same id for another owner"],
   "keeps the caller's object": ["the log keeps its own copies", "the update after the caller changed the objects"],
   "returns its own objects": ["the log keeps its own copies", "the update after the caller changed the objects"],
+  "drops writtenAt 0": ["an appended update is listed with every field unchanged", "an update written at 0"],
+  "compares ids without case or accents": ["ids that differ only in case, accents, a trailing space or after 64 characters are different", "id \"edit-aBcD\""],
+  "keeps 64 characters of an id": ["ids that differ only in case, accents, a trailing space or after 64 characters are different", "id \"kkk"],
   "lists updates still in a transaction": ["an update is not listed before its transaction commits", "while an append is not yet committed"],
 };
 

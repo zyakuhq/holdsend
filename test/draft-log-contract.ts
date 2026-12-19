@@ -154,6 +154,47 @@ export const draftLogContractChecks: DraftLogContractCheck[] = [
       const listed = await s.list();
       same(listed.slice(0, 3), [a, b, c], "the listed updates (the same as append returned)");
       same(listed.slice(3).map((u) => u.payload), ["just text", "42", "null", '"quoted"', 42, false, ["a", "b"], []], "payloads that are not objects, as listed");
+      // checkDraftUpdate accepts 0 (the epoch); a log that treats it as absent drops the time shown to a person.
+      const zero = update("u-zero", { writtenAt: 0 });
+      const z = await s.append(zero);
+      same(z, stored(zero, checkRev(z.rev, "the update written at 0")), "what append returned for an update written at 0");
+      same((await s.list()).find((u) => u.id === "u-zero"), z, "the update written at 0, as listed");
+    },
+  },
+  {
+    name: "ids that differ only in case, accents, a trailing space or after 64 characters are different",
+    async run(harness) {
+      // A database that compares text case- or accent-insensitively (a default
+      // collation), trims trailing spaces, or keeps a narrow column would treat a
+      // new edit as a retry of another and drop it, while the device is told it
+      // was stored. Keys are up to 128 characters (handleIdempotent); draft ids,
+      // reasons and base ids up to 200 (checkDraftUpdate).
+      const s = await setup(harness);
+      const long = (c: string, n: number) => "k".repeat(n - 1) + c;
+      const longDraft = "d".repeat(199) + "é";
+      const plan: [owner: string, draftId: string, id: string][] = [
+        [OWNER, DRAFT, "edit-AbCd"],
+        [OWNER, DRAFT, "edit-aBcD"],
+        [OWNER, DRAFT, long("1", 128)],
+        [OWNER, DRAFT, long("2", 128)],
+        [OWNER, "résumé", "u-1"],
+        [OWNER, "resume", "u-1"],
+        [OWNER, "Resume", "u-1"],
+        [OWNER, "resume ", "u-1"],
+        [OWNER, longDraft, "u-1"],
+        [OWNER, longDraft.slice(0, 64) + "x", "u-1"],
+        ["Person-A", DRAFT, "u-1"],
+        ["person-a ", DRAFT, "u-1"],
+      ];
+      for (const [owner, draftId, id] of plan) {
+        const u: Update = { id, draftId, reason: "r".repeat(200), baseId: id === "edit-aBcD" ? long("9", 200) : null, payload: { owner, draftId, id } };
+        const got = await s.append(u, owner);
+        same(got, stored(u, checkRev(got.rev, `the update ${id}`)), `what append returned for owner ${JSON.stringify(owner)}, draft ${JSON.stringify(draftId)}, id ${JSON.stringify(id)}`);
+      }
+      same(ids(await s.list()), ["edit-AbCd", "edit-aBcD", long("1", 128), long("2", 128)], "ids that differ only in case or after 64 characters");
+      for (const [owner, draftId, id] of plan.slice(4)) {
+        same((await s.list(draftId, owner)).map((u) => u.payload), [{ owner, draftId, id }], `the draft ${JSON.stringify(draftId)} of owner ${JSON.stringify(owner)}`);
+      }
     },
   },
   {

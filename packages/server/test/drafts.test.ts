@@ -150,3 +150,14 @@ describe("draft update limits (audit)", () => {
     expect(checkDraftUpdate({ draftId: "d", reason: "edit", writtenAt: Number.MAX_SAFE_INTEGER })).toMatch(/epoch/);
   });
 });
+
+describe("postgresDraftSchema", () => {
+  it("is one statement, so a prepared query runs it, and running it again changes nothing", async () => {
+    const db = new PGlite();
+    await db.query(postgresDraftSchema("prepared_drafts"));
+    await db.query(postgresDraftSchema("prepared_drafts"));
+    const r = await db.query<{ n: number }>("SELECT count(*)::int AS n FROM prepared_drafts");
+    expect(r.rows[0]!.n).toBe(0);
+    await db.close();
+  });
+});

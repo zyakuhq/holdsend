@@ -18,7 +18,7 @@ export interface DraftUpdate<T = unknown> {
   draftId: string;
   /** Revision number the server gave it on arrival (not a device clock). Higher means it arrived later. */
   rev: number;
-  /** The revision the device had seen when it wrote this, or null/undefined for a new draft. */
+  /** The revision of the update this one was written on (not just the newest one the device had seen), or null/undefined for a new draft. */
   baseRev?: number | null;
   /**
    * The id of the update this one was written on top of. Preferred over `baseRev`
@@ -200,8 +200,9 @@ export function editLinks<T>(state: DraftState<T>, base: EditBase): DraftLinks {
  * after a person has seen the heads side by side and chosen or combined them.
  * Without `chosenId` it sits on the newest open head in `seenIds`, never on a
  * head nobody saw. Throws when `chosenId` is not an open head the person saw,
- * or when none of `seenIds` is still open (look again). With no heads it
- * resolves nothing.
+ * or when none of `seenIds` is still open (look again), or when it would
+ * settle more than 100 other heads (the server's limit: settle in steps).
+ * With no heads it resolves nothing.
  */
 export function resolveLinks<T>(state: DraftState<T>, choice: ResolveChoice): DraftLinks {
   if (!choice || !Array.isArray(choice.seenIds)) throw new TypeError("resolveLinks: pass { seenIds }, the heads the person saw");
@@ -211,5 +212,8 @@ export function resolveLinks<T>(state: DraftState<T>, choice: ResolveChoice): Dr
   const base = choice.chosenId === undefined ? open[open.length - 1] : open.find((h) => h.id === choice.chosenId);
   if (!base) throw new Error(choice.chosenId === undefined ? "resolveLinks: none of the heads the person saw is still open" : `resolveLinks: ${choice.chosenId} is not an open head the person saw`);
   // Only heads the person saw are closed; one that arrived since stays open for the next look.
-  return { baseId: base.id, baseRev: base.rev, resolves: open.filter((h) => h.id !== base.id).map((h) => h.id) };
+  const resolves = open.filter((h) => h.id !== base.id).map((h) => h.id);
+  // acceptDraftUpdate refuses more, so such an update could never be sent: settle in steps.
+  if (resolves.length > 100) throw new RangeError("resolveLinks: an update settles at most 100 other heads; pass at most 101 open heads in seenIds and settle the rest next");
+  return { baseId: base.id, baseRev: base.rev, resolves };
 }

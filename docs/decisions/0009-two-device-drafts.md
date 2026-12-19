@@ -19,7 +19,7 @@ This is the hard part of Phase 3. We say plainly: no design here is perfect, and
 Lives in a new subpath, `@holdsend/core/drafts`, so the core's size budget is untouched. Each edit is one outbox item whose payload carries:
 
 - `draftId`: which draft.
-- `baseRev`: the revision this device last saw from the server (or none for a new draft).
+- `baseRev`: the revision of the update this edit was written on (or none for a new draft). Not simply the newest revision the device had seen: an edit typed on an older version that claims a newer one hides that version (decision 0025).
 - `reason`: a short label the app sets (`"edit"`, `"resolve"`, `"restore"`), so history reads sensibly.
 - `resolves`: for a resolving update, the ids of the updates it settles.
 - The outbox key is the update id, so a retry cannot add the edit twice.
@@ -54,7 +54,7 @@ What the library will not do: merge text, choose a winner, or order edits by wri
 
 ## Built so far
 
-`readDraft(log, draftId?)` returns the open heads, whether the draft is conflicted, the latest head, and any references that point nowhere (reported, never an error). An update's parents are its `baseId` (or else `baseRev`) and the ids it `resolves`; a head is an update nobody else has as a parent. Repeated ids count once. Input order and written time do not change the result. A scenario suite and a fault-injection suite (three devices, lost answers, retries, resolves) check that every accepted edit is reachable from a head and none appears twice; last-writer-wins, double-counting a retry and dropping a stale-base edit each make it fail.
+`readDraft(log, draftId)` (the draft id is required since decision 0025) returns the open heads, whether the draft is conflicted, the latest head, and any references that point nowhere (reported, never an error). An update's parents are its `baseId` (or else `baseRev`) and the ids it `resolves`; a head is an update nobody else has as a parent. Repeated ids count once. Input order and written time do not change the result. A scenario suite and a fault-injection suite (three devices, lost answers, retries, resolves) check that every accepted edit is reachable from a head and none appears twice; last-writer-wins, double-counting a retry and dropping a stale-base edit each make it fail.
 
 The server helper (`@holdsend/server`): `acceptDraftUpdate` (a keyed request, key = update id, always accepted when well formed, 400 without a key), `MemoryDraftLog`, `PostgresDraftLog` with `postgresDraftSchema()` (one row per update, unique `(owner, draft_id, id)` and `(owner, draft_id, rev)`, a per-draft advisory lock so revisions follow commit order), and `readDraftState`. This settles the open question on storage: one row per update. Tests run on memory and PGlite; a real-Postgres race test runs in CI. Checked to fail with a stale base refused and with the log's own duplicate guard removed.
 

@@ -17,6 +17,15 @@ describe.skipIf(!url)("draft log, real Postgres, many connections", () => {
     await pool?.end();
   });
 
+  it("the draft schema run by 10 instances at once: none fails", async () => {
+    for (let round = 0; round < 5; round++) {
+      await pool.query("DROP TABLE IF EXISTS holdsend_schema_race");
+      const results = await Promise.allSettled(Array.from({ length: 10 }, () => pool.query(postgresDraftSchema("holdsend_schema_race"))));
+      expect(results.filter((r) => r.status === "rejected").map((r) => String((r as PromiseRejectedResult).reason))).toEqual([]);
+    }
+    await pool.query("DROP TABLE IF EXISTS holdsend_schema_race");
+  });
+
   it("40 edits from one base on 10 connections: 40 heads, 40 distinct revisions, nothing lost or doubled", async () => {
     const store = new PostgresIdempotencyStore({ db: pool, transaction: pgPoolTransaction(pool) });
     const log = new PostgresDraftLog({ db: pool });
