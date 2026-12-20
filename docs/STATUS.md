@@ -2,7 +2,7 @@
 
 The project's working memory. Every work session reads this first and updates it last.
 
-Last updated: 2026-12-19 (#145: drafts pre-audit review, decision 0037)
+Last updated: 2026-12-20 (issue #144 triaged; no code change)
 
 ## Done
 
@@ -103,7 +103,8 @@ The four gates to 1.0 are in [production.md](production.md#what-10-needs-before-
 
 ## After that
 
-- The last three moderate dev-dependency advisories (`minimatch` under `@expo/fingerprint`) are not fixed by any Expo release yet: Expo 58 is the newest SDK and still pulls `minimatch` 10 (checked 2026-11-21). A scoped npm override did not resolve cleanly (npm fell back to the hoisted `minimatch` 3). Wait for Expo; dev only, nothing published is affected.
+- Issue [#144](https://github.com/zyakuhq/holdsend/issues/144) (2026-12-19, bug, confirmed by reading `packages/web/src/background-sync.ts` on 2026-12-20): `onBackgroundSync` calls `flush()` directly, so a `flush` that throws before returning a promise escapes the listener and `waitUntil` is never called; the browser then does not retry the sync. Nothing is lost or sent twice; waiting items lose their background wake-up until the app opens. The reporter (who landed #110, #122 and #131) said they will open a pull request. Their fix, as suggested, is right: run `flush` inside `Promise.resolve().then(...)`, plus a test that `waitUntil` gets a rejected promise. If no pull request is open by 2026-12-27, fix it here and credit the report. Land before 0.3.0 if possible; the `@holdsend/web` size budget must still pass.
+- The last three moderate dev-dependency advisories (`minimatch` under `@expo/fingerprint`) are not fixed by any Expo release yet: Expo 58 is the newest SDK and still pulls `minimatch` 10 (checked 2026-11-21, again 2026-12-20: Expo 58.1.4). A scoped npm override did not resolve cleanly (npm fell back to the hoisted `minimatch` 3). Wait for Expo; dev only, nothing published is affected.
 
 ## Blockers
 
