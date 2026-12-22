@@ -32,7 +32,9 @@ const emergency = new EmergencyOutbox({
       redirect: "error",
       signal,
     });
-    return classifyResponse(res.status);
+    // The code tells "still working on it" (409 in_progress) from a refusal.
+    const body = await res.json().catch(() => ({}));
+    return classifyResponse(res.status, body?.code);
   },
 });
 
@@ -51,7 +53,7 @@ await emergency.sendAll(userId);
 flusher.kick();
 ```
 
-`emergency.outbox` is an ordinary `Outbox`: use its `list()`, `subscribe()`, `flush()`, `cancel()` and `discard()`. A held message has the status `"needs_confirmation"`, like a message waiting because of its age. `emergency.send(key)` and `emergency.sendAll(owner)` are the person's Send and Send all. They only approve: flush or kick auto-flush afterwards. Send all also approves messages waiting because of their age, including a stuck one written over a day ago (tried again with its key), so show when each was written next to it. It leaves out a message whose key the server refused: that one needs a new key, so give it its own Send, which reports `newKey: true`. `maxLength` counts UTF-16 code units (JavaScript's `length`, like a textarea's `maxlength`), so an emoji counts two or more; count the same way on your server.
+`emergency.outbox` is an ordinary `Outbox`: use its `list()`, `subscribe()`, `flush()`, `cancel()` and `discard()`. A held message has the status `"needs_confirmation"`, like a message waiting because of its age. `emergency.send(key)` and `emergency.sendAll(owner)` are the person's Send and Send all. They only approve: flush or kick auto-flush afterwards. Send all also approves messages waiting because of their age, including a stuck one written over a day ago (tried again with its key), so show when each was written next to it. It leaves out a message whose key the server refused: that one (`stuckReason: "key_conflict"`) needs a new key, which can publish a second copy, so give it its own Send and ask the person before you call `send(key)`. When it returns `newKey: true` the message is already on its way. `maxLength` counts UTF-16 code units (JavaScript's `length`, like a textarea's `maxlength`), so an emoji counts two or more; count the same way on your server.
 
 On React Native, use `new KeyValueStore(AsyncStorage, { key: "my-app:emergency" })` so the queue has its own key.
 
@@ -75,7 +77,7 @@ After `cancel` the message is no longer in the queue, so the library cannot show
 | Chrome, Edge and other Chromium browsers (desktop and Android) | Usually, after `requestBackgroundSync({ tag: "my-app-emergency" })` returns `"background"`, while the browser itself is running. The browser gives up after a few failed tries, and then the message waits until the page is opened. | "It will be sent when the connection returns, even if you close this page." Only say this after the registration succeeded. |
 | Safari (every browser on iOS) and Firefox | No | "It will be sent when this page is open and there is a connection." Offer SMS. |
 | React Native on iOS | No | "It will be sent when the app is open and there is a connection." Offer SMS. |
-| React Native on Android | Not yet (a background task is planned) | Same as iOS for now. Offer SMS. |
+| React Native on Android | Sometimes, if your app registers a background task that calls [`runBackgroundFlush`](../packages/react-native/README.md#sending-while-the-app-is-closed). Android decides when it runs, often 15 minutes or more apart, and it has not run on a real phone yet. | Same as iOS. Offer SMS. |
 | SMS hand-off, everywhere | Only when the person presses send in the messaging app | Needs phone signal, which often works when mobile data does not. |
 
 In the service worker, handle the emergency queue's own tag with `onBackgroundSync(event, flush, { tag: "my-app-emergency" })`. Flush only the signed-in person's messages, under the same lock name as the pages (`new SenderLock({ name: "my-app-emergency" })`). A plain `Outbox` over the emergency store is enough there: held messages and the one-day rule travel with each message.

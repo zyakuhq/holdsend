@@ -230,4 +230,49 @@ export function runNotesScenarios(appOptions = {}) {
     assert.equal((await serverNotes(user)).length, 0);
     await context.close();
   });
+
+  test("a note whose key the server refused asks before it goes with a new key, for Try again and for Send", async () => {
+    const context = await browser.newContext();
+    // Written 31 days ago, so once the clock is right again the button is Send.
+    const realNow = Date.now();
+    await context.clock.setFixedTime(realNow - 31 * 24 * 60 * 60 * 1000);
+    // The server holds a different note under the first key it sees.
+    let refusedKey;
+    await context.route("**/api/notes", async (route) => {
+      const request = route.request();
+      const key = request.headers()["idempotency-key"];
+      if (request.method() !== "POST" || (refusedKey !== undefined && key !== refusedKey)) return route.continue();
+      refusedKey = key;
+      await route.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify({ code: "key_conflict" }) });
+    });
+    const page = await openPage(context);
+    const user = await userOf(page);
+    let answer = "dismiss";
+    let asked = 0;
+    page.on("dialog", (dialog) => {
+      asked += 1;
+      void dialog[answer]();
+    });
+
+    await write(page, "held under another key");
+    await page.waitForSelector("#outbox li[data-status='stuck']");
+    await page.click("#outbox li button:has-text('Try again')");
+    await waitUntil(() => asked === 1, "the question before Try again");
+
+    await context.clock.setFixedTime(realNow);
+    await page.reload();
+    await page.waitForSelector("#outbox li[data-status='needs_confirmation']");
+    await page.click("#outbox li button:has-text('Send')");
+    await waitUntil(() => asked === 2, "the question before Send");
+    // Long enough for a flush to have sent it, had either No been ignored.
+    await new Promise((r) => setTimeout(r, 2500));
+    assert.equal((await serverNotes(user)).length, 0, "a No must not send the note");
+    assert.equal(await outboxCount(page), 1);
+
+    answer = "accept";
+    await page.click("#outbox li button:has-text('Send')");
+    await waitUntil(async () => (await serverNotes(user)).length === 1 && (await outboxCount(page)) === 0, "the note after a Yes");
+    assert.equal(asked, 3);
+    await context.close();
+  });
 }

@@ -1,6 +1,6 @@
 # The HoldSend wire protocol
 
-A short contract between a client that queues writes and a server that stores them. Any server can implement it; `@holdsend/server` will be a reference implementation.
+A short contract between a client that queues writes and a server that stores them. Any server can implement it; `@holdsend/server` is the reference implementation.
 
 ## Request
 
@@ -63,14 +63,14 @@ Canonical JSON is the content with object keys sorted at every level and propert
 | `401`, `403`, `408`, `425`, `429`, `5xx`, no answer | No definite answer. Try later with the same key. |
 | Other `4xx` | Refused. Stuck; a person's retry keeps the key. |
 
-The error code is read from a JSON body field `code`. Clients pass it to `classifyResponse(status, code)`.
+The error code is read from a JSON body field `code`. Clients pass it to `classifyResponse(status, code)`. Without it, `409` + `in_progress` reads as a refusal and the item stops being retried. Read it as `body?.code`: a `2xx` body may be JSON `null`, and a `send()` that throws on it counts as no answer.
 
 ### Redirects
 
 `classifyResponse` sees only the status, so a `2xx` counts as sent whoever sent it. `fetch` follows redirects by default: a request redirected to a sign-in page or a Wi-Fi login page ends in a `200` from that page, and the item would be removed though your server never saw it. So:
 
 - Send with `redirect: "error"`. A redirect then makes `fetch` throw, which is no answer: the item is tried again later with the same key.
-- Serve the outbox's endpoints without redirects. Answer an expired login with `401` (tried again later), never with a redirect to a sign-in page.
+- Serve the outbox's endpoints without redirects. Answer an expired login with `401` (tried again later, up to `maxAttempts` answers, then stuck until a person retries), never with a redirect to a sign-in page.
 - Use HTTPS, so a network that intercepts requests cannot answer in your server's name.
 
 React Native's `fetch` may follow redirects whatever `redirect` says, so there the last two points are what protect the item.

@@ -72,6 +72,15 @@ function usePublishedNotes(owner) {
   return [state, refresh];
 }
 
+/**
+ * An item stuck on a key conflict is sent with a new key, which can publish a
+ * second copy if the server's request was an earlier version of this note.
+ * Ask before retry() or approve(): once they return, any flush may send it.
+ */
+async function mayUseNewKey(item) {
+  return item.stuckReason !== "key_conflict" || (await confirm("The server holds a different note under this note's key. Send this one as a new note? You may end up with two."));
+}
+
 export default function App() {
   return (
     <SafeAreaProvider>
@@ -134,14 +143,12 @@ function Notes() {
         ? "Too late to cancel: this note has started sending and may already be published. It will be finished, not sent twice."
         : undefined,
     approve: async (item) => {
-      const result = await outbox.approve(item.key);
-      return result.ok && result.newKey ? "Sending with a new key. If an earlier version reached the server, there may be two copies." : undefined;
+      if (!(await mayUseNewKey(item))) return undefined;
+      await outbox.approve(item.key);
+      return undefined;
     },
     retry: async (item) => {
-      if (item.stuckReason === "key_conflict") {
-        const yes = await confirm("The server holds a different note under this note's key. Send this one as a new note? You may end up with two.");
-        if (!yes) return undefined;
-      }
+      if (!(await mayUseNewKey(item))) return undefined;
       await outbox.retry(item.key);
       return undefined;
     },

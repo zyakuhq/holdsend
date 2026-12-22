@@ -101,6 +101,8 @@ function workRemains(result: unknown): boolean {
  *   self.addEventListener("sync", (event) =>
  *     onBackgroundSync(event, async () => {
  *       const owner = await readSignedInOwner();
+ *       // Signed out: flush() without an owner sends everyone's items.
+ *       if (!owner) return;
  *       // The browser fires a sync when the connection returns: items whose
  *       // attempts got no answer are due again (decision 0032). A store error
  *       // here must not stop the flush.

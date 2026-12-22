@@ -52,6 +52,8 @@ These are the places past reviews found bugs, or where the reasoning is subtle.
 - **Emergency messages.** Repeated taps as one message, the first message going by itself, the SMS hand-off and putting an item back. A review on 2026-12-18 found a repeated tap after a message stuck with no answer made a second copy, a store that runs `update` twice could leave a message held, `maxLength` said characters but counted UTF-16 units, and Send all gave a key-conflict message a new key silently ([decision 0036](decisions/0036-emergency-messages-review.md)). Check the fixes and the limits it records.
 - **Drafts.** Two devices editing one draft, conflicts, retries of the same update, and an update that names a parent the server never saw. A review on 2026-12-19 found no path that loses, hides or doubles an edit and no API change needed; it found contract checks that passed logs comparing ids case-insensitively or in narrow columns (both drop edits), a `resolveLinks` that could build a resolve the server refuses, and a `postgresDraftSchema()` that failed when instances ran it at once ([decision 0037](decisions/0037-drafts-review.md)). Check the fixes.
 
+- **Snippets in the docs.** Apps copy them. A review on 2026-12-22 ran them against the code and found an emergency `send()` that could end in two messages, worker snippets that sent everyone's items when nobody was signed in, and advice to ask the person after the new key was already in use ([decision 0038](decisions/0038-docs-promises-review.md)). Run each one again, and say whether 1.0 should keep `flush()` without an owner meaning every owner.
+
 ## How to run everything
 
 ```sh

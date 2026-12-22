@@ -50,7 +50,7 @@ async function sendNote(item, { headers, signal }) {
     signal,
   });
   const body = await res.json().catch(() => ({}));
-  return classifyResponse(res.status, body.code, body.message);
+  return classifyResponse(res.status, body?.code, body?.message);
 }
 
 /** The whole queue lives under one AsyncStorage key; writes over 1.5 MB are refused (see @holdsend/react-native). */

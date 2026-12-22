@@ -91,6 +91,8 @@ describe.each(setups)("draft updates, %s", (_name, setup) => {
     for (const bad of [{ reason: "edit" }, { draftId: "d", reason: "" }, { draftId: "d", reason: "e", baseRev: 0 }, { draftId: "d", reason: "e", resolves: [1] }, { draftId: "d", reason: "e", baseRev: 1.5 }, { draftId: "d", reason: "e", baseRev: 3_000_000_000 }, { draftId: "d", reason: "e", payload: { t: "a\u0000b" } }, { draftId: "d", reason: "e", payload: "\ud800" }, { draftId: "d\ud800", reason: "e" }, { draftId: "d", reason: "e", payload: "x".repeat(300_000) }]) {
       const r = await send(s, "u-bad-0001", bad as unknown as NewDraftUpdate);
       expect(r.status).toBe(400);
+      // Clients read the error from `code` (docs/protocol.md).
+      expect(r.body).toMatchObject({ code: "invalid_update" });
     }
     expect((await s.log.list("person-a", "d")).length).toBe(0);
   });

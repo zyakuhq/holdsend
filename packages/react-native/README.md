@@ -32,7 +32,7 @@ const outbox = new Outbox({
       signal, // an attempt abandoned after its timeout is really cancelled
     });
     const body = await res.json().catch(() => ({}));
-    return classifyResponse(res.status, body.code);
+    return classifyResponse(res.status, body?.code);
   },
 });
 
@@ -58,6 +58,7 @@ iOS gives apps no reliable way to run when the connection returns. On iOS, what 
 ```ts
 TaskManager.defineTask(TASK, async () => {
   const owner = await loadOwner();
+  if (!owner) return BackgroundTask.BackgroundTaskResult.Success; // signed out: a flush without an owner sends everyone's items
   await outbox.reconnected(owner).catch(() => undefined); // see below
   const result = await runBackgroundFlush(outbox, { owner });
   return result.outcome === "failed" ? BackgroundTask.BackgroundTaskResult.Failed : BackgroundTask.BackgroundTaskResult.Success;
@@ -69,7 +70,7 @@ TaskManager.defineTask(TASK, async () => {
 `runBackgroundFlush` does not call `outbox.reconnected(owner)`; call it yourself first. Android runs the task 15 minutes or more after its last run, but an attempt the open app made just before it went to the background may have set a backoff of up to five minutes, and the task would then skip that item. `expo-background-task` only runs with a connection, so clearing that backoff is right there:
 
 ```ts
-const owner = await loadOwner();
+// owner: the signed-in person, checked as above
 await outbox.reconnected(owner).catch(() => undefined); // a store error must not stop the flush
 const result = await runBackgroundFlush(outbox, { owner });
 ```

@@ -298,8 +298,9 @@ export interface RetryStarted {
    * old key can never succeed. Be honest with the person here: if the
    * request under the old key was an earlier version of this same content
    * (for example the app changed what it sends between attempts), sending
-   * with a new key can publish a second copy. Ask before sending when that
-   * is possible.
+   * with a new key can publish a second copy. By the time this is returned
+   * the item is waiting and any flush may send it, so ask the person BEFORE
+   * calling, when the item's `stuckReason` is `"key_conflict"`.
    */
   newKey: boolean;
 }

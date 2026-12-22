@@ -91,6 +91,7 @@ export const PAGES = [
       ["0035 Answers that JSONB cannot hold", "docs/decisions/0035-answers-jsonb-cannot-hold.md"],
       ["0036 Emergency messages, reviewed before the audit", "docs/decisions/0036-emergency-messages-review.md"],
       ["0037 Drafts on two devices, reviewed before the audit", "docs/decisions/0037-drafts-review.md"],
+      ["0038 Docs that make promises, checked against the code", "docs/decisions/0038-docs-promises-review.md"],
     ],
   ],
   [

@@ -246,7 +246,7 @@ export interface DraftAccepted {
  */
 export async function acceptDraftUpdate<Tx>(options: AcceptDraftUpdateOptions<Tx>): Promise<IdempotentAnswer> {
   const bad = checkDraftUpdate(options.update);
-  if (bad) return { status: 400, body: { error: "invalid_update", message: bad }, headers: {}, outcome: "not_stored" };
+  if (bad) return { status: 400, body: { error: "invalid_update", code: "invalid_update", message: bad }, headers: {}, outcome: "not_stored" };
   const update = options.update;
   return handleIdempotent<Tx>({
     store: options.store,

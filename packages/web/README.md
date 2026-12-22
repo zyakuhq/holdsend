@@ -37,7 +37,7 @@ const outbox = new Outbox({
       signal, // an attempt abandoned after its timeout is really cancelled
     });
     const body = await res.json().catch(() => ({}));
-    return classifyResponse(res.status, body.code);
+    return classifyResponse(res.status, body?.code);
   },
 });
 
@@ -61,12 +61,13 @@ The browser fires the sync when the connection returns, but the worker's flush s
 self.addEventListener("sync", (event) =>
   onBackgroundSync(event, async () => {
     const owner = await readSignedInOwner();
+    if (!owner) return; // signed out: flush() without an owner sends everyone's items
     await outbox.reconnected(owner).catch(() => undefined); // a store error must not stop the flush
     return outbox.flush(owner);
   }));
 ```
 
-Items the server answered (busy, 429, 5xx) keep their backoff, and the same key is used, so nothing can be sent twice. A sync also fires at once when you register it while online, so register on open and on `online` as above, not after every flush that leaves items waiting: each registration would then retry those items without their backoff. Registering on open or on `online` adds no extra attempts, since `startAutoFlush` already clears the same backoff on `online`.
+Items the server answered (busy, 429, 5xx) keep their backoff, and the same key is used, so nothing can be sent twice. A sync also fires at once when you register it while online, so register on open and on `online` as above, not after every flush that leaves items waiting: each registration would then retry those items without their backoff. Registering on `online` adds no extra attempts, since `startAutoFlush` already clears the same backoff then. Registering on open can add one attempt for an item still in its backoff, which `startAutoFlush` leaves waiting on open.
 
 ## Licence
 

@@ -4,7 +4,7 @@ The platform-independent part of [HoldSend](https://github.com/zyakuhq/holdsend)
 
 Exactly once needs the server's half too: the server must store each key with its result and answer a retry with the original. [`@holdsend/server`](https://www.npmjs.com/package/@holdsend/server) does that for Postgres; the wire contract is in [the protocol](https://zyakuhq.github.io/holdsend/docs/protocol.html).
 
-No runtime dependencies. About 5 KB minified and gzipped (a CI budget of 5.25 KB).
+No runtime dependencies. About 5 KB minified and gzipped (a CI budget of 5,440 bytes).
 
 ESM only. Load it with `import` on Node 20 or later, in browsers and in React Native. `require()` also works on Node 20.19 or later and 22.12 or later; on older Node, use `import()`.
 

@@ -20,7 +20,7 @@ HoldSend is not 1.0 yet, and its README will not say "ready for production" unti
 - [ ] **`createWebStore()` and a check of `isDurable()`.** When it is `false`, tell the person their drafts last only while the tab is open. A private window and Safari's seven-day storage limit cannot be detected; say so in your help pages.
 - [ ] **One `SenderLock` name per outbox** if the page has more than one.
 - [ ] **Background sending is promised only when `requestBackgroundSync()` returned `"background"`.** Safari, every browser on iOS, and Firefox return `"open_app"`. ([web README](../packages/web/README.md#background-sending-honestly))
-- [ ] **The service worker sends only the signed-in person's items**, reading the owner from storage you write at sign-in, and sends nothing when nobody is signed in.
+- [ ] **The service worker sends only the signed-in person's items**, reading the owner from storage you write at sign-in, and sends nothing when nobody is signed in. `flush()` and `runBackgroundFlush()` without an owner send everyone's items, so return before calling them; the same goes for an Android background task.
 
 ## React Native (`@holdsend/react-native`)
 
@@ -31,7 +31,7 @@ HoldSend is not 1.0 yet, and its README will not say "ready for production" unti
 ## Every app
 
 - [ ] **Each item's status is visible to the person**: waiting, sending, needs confirmation, stuck, sent. Use `ItemStatus`, not `ItemState`.
-- [ ] **Stuck items offer Try again and Discard**, and a `retry()` that reports `newKey: true` asks before sending, because only that case can publish twice.
+- [ ] **Stuck items offer Try again and Discard**, and an item with `stuckReason: "key_conflict"` asks the person **before** the app calls `retry()`, `approve()` or `emergency.send()`, because only that case can publish twice. `newKey: true` in the result comes too late to ask: the item is already waiting to go.
 - [ ] **Items that need confirmation show when they were written** before the person presses Send.
 - [ ] **A custom `Store` keeps the `Store` contract**: each `update` is atomic, it keeps its own copies, and it saves items unchanged. Run it through the checks in [test/store-contract.ts](../test/store-contract.ts) (copy the file; it is not published as a package), and use the built-in stores where you can. ([stored item format](protocol.md#the-stored-item-format))
 - [ ] **Emergency messages, if you use them**: the screen says it is not an emergency service and tells people to call their local emergency number first; SMS links are tested on the phones your people use. ([emergency messages](emergency.md))

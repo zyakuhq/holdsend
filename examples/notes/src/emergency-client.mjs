@@ -138,12 +138,25 @@ function markSent(id) {
   return "Marked as sent by SMS.";
 }
 
+/**
+ * A message stuck on a key conflict is sent with a new key, which can deliver
+ * a second copy. Ask before send() or retry(): once they return, any flush
+ * may send it.
+ */
+function mayUseNewKey(item) {
+  return item.stuckReason !== "key_conflict" || window.confirm("The server holds a different message under this message's key. Send this one as a new message? It may arrive twice.");
+}
+
 const actions = {
   send: async (item) => {
+    if (!mayUseNewKey(item)) return undefined;
     await emergency.send(item.key);
+    return undefined;
   },
   retry: async (item) => {
+    if (!mayUseNewKey(item)) return undefined;
     await outbox.retry(item.key);
+    return undefined;
   },
   discard: async (item) => {
     const result = await outbox.discard(item.key);

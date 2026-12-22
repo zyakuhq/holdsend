@@ -7,6 +7,8 @@
  *
  *   TaskManager.defineTask(TASK, async () => {
  *     const owner = await loadOwner();
+ *     // Signed out: a flush without an owner sends everyone's items.
+ *     if (!owner) return BackgroundTask.BackgroundTaskResult.Success;
  *     // Items whose last attempt got no answer are due again (decision 0032).
  *     await outbox.reconnected(owner).catch(() => undefined);
  *     const result = await runBackgroundFlush(outbox, { owner });
@@ -31,6 +33,7 @@ interface Timers {
 const timers = globalThis as unknown as Timers;
 
 export interface BackgroundFlushOptions {
+  /** Whose items to send. Left out, everyone's: when nobody is signed in, do not call this. */
   owner?: string;
   /** Stop waiting after this many ms (default 20000). The system may then stop or pause the attempt in flight; its claim goes stale and a later flush takes it over. */
   budgetMs?: number;

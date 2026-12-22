@@ -61,7 +61,7 @@ The packages are ESM and need Node 20 or later. `require()` works on Node 20.19 
 import { MemoryStore, Outbox, classifyResponse } from "@holdsend/core";
 
 const outbox = new Outbox<{ text: string }>({
-  store: new MemoryStore(), // platform packages will provide durable stores
+  store: new MemoryStore(), // @holdsend/web and @holdsend/react-native have durable stores
   async send(item, { headers, signal }) {
     const res = await fetch("/api/posts", {
       method: "POST",
@@ -71,7 +71,7 @@ const outbox = new Outbox<{ text: string }>({
       signal, // an attempt abandoned after its timeout is really cancelled
     });
     const body = await res.json().catch(() => ({}));
-    return classifyResponse(res.status, body.code);
+    return classifyResponse(res.status, body?.code);
   },
 });
 
@@ -84,7 +84,7 @@ The wire contract is short and documented in [docs/protocol.md](docs/protocol.md
 ## Honest limits
 
 - Exactly once needs the server's help. HoldSend's client gives every item one key for life; the server must store that key and its result together. `@holdsend/server` does this for Postgres.
-- One case can still publish twice, and HoldSend tells you when it might: if the server refuses a key because it holds a *different* request (for example an earlier version of the same post), a person's "Try again" sends with a new key and `retry()` reports `newKey: true`. Ask before sending in that case.
+- One case can still publish twice, and HoldSend tells you when it might: if the server refuses a key because it holds a *different* request (for example an earlier version of the same post), the item is stuck with `stuckReason: "key_conflict"`, and a person's "Try again" sends it with a new key. Ask the person before you call `retry()` or `approve()` on such an item: when they return `newKey: true` the item is already on its way.
 - A person's device clock decides the written time. The server bounds it (no more than two minutes ahead, no more than 30 days back) and only ever shows it, never sorts by it. On the device, an item whose written time is later than now (the clock was set back since) asks a person before it is sent, because its real age is unknown.
 - Background sending after the app closes depends on the platform. Some browsers can do it; iOS cannot do it for web apps today. HoldSend will tell the app which case it is in, so it can tell the person the truth.
 - Emergency features in this library are a delivery aid, not an emergency service.

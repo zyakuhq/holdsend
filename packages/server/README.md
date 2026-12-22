@@ -27,7 +27,7 @@ import pg from "pg";
 import { PostgresIdempotencyStore, pgPoolTransaction, postgresSchema, handleIdempotent } from "@holdsend/server";
 
 const pool = new pg.Pool();
-await pool.query(postgresSchema()); // or copy the SQL into your migrations; send it whole, it holds a DO block
+await pool.query(postgresSchema()); // or copy the SQL into your migrations; send it whole, it holds a DO block (PGlite: exec)
 
 const store = new PostgresIdempotencyStore({ db: pool, transaction: pgPoolTransaction(pool) });
 
@@ -40,13 +40,13 @@ app.post("/api/posts", async (req, res) => {
     content: req.body,           // what makes two requests "the same"
     requireKey: true,            // a request without a key could not be told apart from its retry
     create: async (tx, { writtenAt }) => {
-      const { rows } = await tx.query(
+      const { rows } = (await tx.query(
         "INSERT INTO posts (body, written_at) VALUES ($1, $2) RETURNING id",
         [req.body.text, writtenAt === null ? null : new Date(writtenAt)],
-      );
+      )) as { rows: { id: number }[] };
       // Only a 2xx answer is stored and replayed. Anything else rolls back
       // and frees the key, so a retry runs create again.
-      return { status: 201, body: { id: rows[0].id }, headers: { Location: `/api/posts/${rows[0].id}` }, resourceRef: String(rows[0].id) };
+      return { status: 201, body: { id: rows[0]!.id }, headers: { Location: `/api/posts/${rows[0]!.id}` }, resourceRef: String(rows[0]!.id) };
     },
   });
   res.status(answer.status).set(answer.headers).json(answer.body);
@@ -86,7 +86,7 @@ Access-Control-Expose-Headers: Idempotent-Replayed
 
 ## Stores
 
-- `PostgresIdempotencyStore`: any client with `query(text, params)` (node-postgres, PGlite). Tested against a real Postgres engine.
+- `PostgresIdempotencyStore`: any client with `query(text, params)` (node-postgres, PGlite). On PGlite create the table with `exec(postgresSchema())`, since its `query()` takes one statement. Tested against a real Postgres engine.
 - `MemoryIdempotencyStore`: the same contract in memory, for tests.
 
 Both pass the same contract checks. To write a store for another database, copy [test/idempotency-store-contract.ts](https://github.com/zyakuhq/holdsend/blob/main/test/idempotency-store-contract.ts) from the repository and run your store through it; it needs a way to make an empty store and to write one row of your data inside the store's transaction.

@@ -15,7 +15,7 @@ export async function sendNote(item, { headers, signal }) {
     signal,
   });
   const body = await res.json().catch(() => ({}));
-  return classifyResponse(res.status, body.code, body.message);
+  return classifyResponse(res.status, body?.code, body?.message);
 }
 
 /** The emergency queue: its own database, sender lock and background sync tag. */
@@ -33,7 +33,7 @@ export async function sendEmergency(item, { headers, signal }) {
     signal,
   });
   const body = await res.json().catch(() => ({}));
-  return classifyResponse(res.status, body.code, body.message);
+  return classifyResponse(res.status, body?.code, body?.message);
 }
 
 /** The drafts queue: its own database and sender lock. */
@@ -50,5 +50,5 @@ export async function sendDraftUpdate(item, { headers, signal }) {
     signal,
   });
   const body = await res.json().catch(() => ({}));
-  return classifyResponse(res.status, body.code ?? body.error, body.message);
+  return classifyResponse(res.status, body?.code, body?.message);
 }
