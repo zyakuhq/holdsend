@@ -198,7 +198,11 @@ async function render() {
         el("p", { class: "meta" }, `${item.payload.reason} · ${status === "stuck" ? "Stopped: the server did not take it." : "waiting to be sent"} · written ${when(item.writtenAt)}`),
         ...(status === "stuck"
           ? [
-              el("button", { type: "button", "data-action": "retry", onclick: () => act(async () => void (await outbox.retry(item.key))) }, "Try again"),
+              el("button", { type: "button", "data-action": "retry", onclick: () => act(async () => {
+                  // Retrying a key conflict gives the edit a new key, so it may be stored twice. Ask before retry(): once it returns, any flush may send it.
+                  if (item.stuckReason === "key_conflict" && !window.confirm("The server holds a different edit under this edit's key. Send this one as a new edit? The draft may show it twice.")) return;
+                  await outbox.retry(item.key);
+                }) }, "Try again"),
               el("button", { type: "button", "data-action": "discard", onclick: () => act(async () => {
                   await outbox.discard(item.key);
                   unconfirmed.delete(item.key); // no longer this device's latest edit

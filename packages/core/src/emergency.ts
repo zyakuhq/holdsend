@@ -156,7 +156,11 @@ export class EmergencyOutbox {
     return { item, duplicate, held };
   }
 
-  /** The person pressed Send on one waiting message. Flush (or kick auto-flush) afterwards. */
+  /**
+   * The person pressed Send on one waiting message. Flush (or kick auto-flush)
+   * afterwards. If its `stuckReason` is `"key_conflict"` it gets a new key and
+   * may arrive twice, so ask the person before calling this.
+   */
   send(key: string): Promise<RetryResult> {
     return this.outbox.approve(key);
   }
