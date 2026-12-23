@@ -88,7 +88,7 @@ function workRemains(result: unknown): boolean {
  * again later only when it rejects. A flush that left items waiting (no
  * answer, server busy, held by another sender, or the device went offline
  * mid-flush) therefore rejects here, so the browser wakes the worker again
- * instead of giving up.
+ * instead of giving up. A `flush` that throws or rejects does the same.
  *
  * The browser retries only a few times (Chrome: about three, with growing
  * gaps) and then drops the sync; `event.lastChance` is true on the final
@@ -117,7 +117,9 @@ export function onBackgroundSync(event: SyncEventLike | Event, flush: () => Prom
   const sync = event as Partial<SyncEventLike>;
   if (typeof sync.waitUntil !== "function" || sync.tag !== (options.tag ?? "holdsend")) return false;
   sync.waitUntil(
-    flush().then((report) => {
+    // Started inside a promise: a flush that throws before it returns one must
+    // still reject here, or the browser has nothing to retry (issue #144).
+    new Promise((resolve) => resolve(flush())).then((report) => {
       if (workRemains(report)) throw new Error("items are still waiting to be sent; asking the browser to try again");
       return report;
     }),
