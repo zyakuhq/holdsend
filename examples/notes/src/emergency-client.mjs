@@ -139,7 +139,7 @@ function markSent(id) {
 }
 
 /**
- * Runs retry() or approve(). When the server refused this message's key, they
+ * Runs send() or retry(). When the server refused this message's key, they
  * change nothing and say so: it can go only with a new key, which can publish
  * a second copy. Ask, and allow the new key only after a yes.
  */

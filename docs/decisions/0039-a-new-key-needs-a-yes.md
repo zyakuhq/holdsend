@@ -24,7 +24,7 @@ This is not part of the drafts API, so decision 0015's condition for drafts is n
 
 ## Size
 
-The core goes from 5,437 to 5,471 bytes gzipped. The budget moves from 5,440 to 5,480.
+The core goes from 5,437 to 5,476 bytes gzipped. The budget moves from 5,440 to 5,480.
 
 ## Limits
 

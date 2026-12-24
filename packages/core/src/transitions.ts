@@ -267,7 +267,7 @@ export function approve(items: OutboxItem[], key: string, now: number, newKey: (
  * be made.
  */
 function freshStart(item: OutboxItem, newKey: (() => string) | undefined): RetryResult {
-  const replaced = item.stuckReason === "key_conflict";
+  const replaced = item.state === "stuck" && item.stuckReason === "key_conflict";
   if (replaced) {
     if (!newKey) return { ok: false, reason: "key_conflict" };
     item.key = newKey();

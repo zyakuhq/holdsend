@@ -117,6 +117,13 @@ describe("old items", () => {
     expect(claim(items, "key-000000001", "t", NOW)?.key).toBe("key-000000001");
   });
 
+  it("keep their key when a custom store left an old stuckReason on a waiting item", () => {
+    for (const newKey of [undefined, () => "unused-key-01"]) {
+      const items = [{ ...old(), touched: true, stuckReason: "key_conflict" as const }];
+      expect(approve(items, "key-000000001", NOW, newKey)).toEqual({ ok: true, key: "key-000000001", newKey: false });
+    }
+  });
+
   it("can be discarded by a person", () => {
     const items = [old()];
     expect(discard(items, "key-000000001", NOW)).toBe("discarded");

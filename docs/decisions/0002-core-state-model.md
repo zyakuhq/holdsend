@@ -43,6 +43,10 @@ Date: 2026-10-25. Status: accepted.
 - A claim or a backoff stamped while the device clock was ahead no longer freezes an item until real time catches up.
 - Items added without an owner are sent only by a flush for no owner, never by a flush for one signed-in person.
 
+## Amended 2026-12-24
+
+- `retry` and `approve` no longer give a new key by themselves after a key conflict. They refuse with `reason: "key_conflict"` until the app passes `allowNewKey: true` ([decision 0039](0039-a-new-key-needs-a-yes.md)).
+
 ## Consequences
 
 - Platform stores must implement a real atomic `update`. A store that loses a write breaks exactly-once on the client side; the server key still prevents duplicates, but cancel and status would be wrong. Each platform package will ship its own concurrency tests.
