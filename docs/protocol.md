@@ -58,7 +58,7 @@ Canonical JSON is the content with object keys sorted at every level and propert
 | --- | --- |
 | `2xx` | Sent. Removed from the outbox. |
 | `410` + `gone` | Sent once and deleted since. Never sent again. |
-| `409` + `key_conflict` | Final for this key. Stuck; a person's retry gets a new key. |
+| `409` + `key_conflict` | Final for this key. Stuck; it can go only with a new key, after the person agrees to that. |
 | `409` + `in_progress` | An earlier attempt is still running. Try later; this attempt does not count. |
 | `401`, `403`, `408`, `425`, `429`, `5xx`, no answer | No definite answer. Try later with the same key. |
 | Other `4xx` | Refused. Stuck; a person's retry keeps the key. |

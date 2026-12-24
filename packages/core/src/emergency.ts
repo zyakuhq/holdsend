@@ -7,7 +7,7 @@
  *   import { EmergencyOutbox, smsLink } from "@holdsend/core/emergency";
  */
 import { Outbox, type OutboxOptions } from "./outbox.js";
-import { statusOf, type RetryResult } from "./transitions.js";
+import { statusOf, type RetryOptions, type RetryResult } from "./transitions.js";
 import { resolvePolicy, type OutboxItem, type Policy, type PolicyOptions } from "./types.js";
 
 /** The payload of every emergency message. Text only. */
@@ -158,11 +158,12 @@ export class EmergencyOutbox {
 
   /**
    * The person pressed Send on one waiting message. Flush (or kick auto-flush)
-   * afterwards. If its `stuckReason` is `"key_conflict"` it gets a new key and
-   * may arrive twice, so ask the person before calling this.
+   * afterwards. If the server refused its key, this changes nothing and says
+   * `reason: "key_conflict"`: with a new key it may arrive twice, so ask the
+   * person, and only after a yes call again with `allowNewKey`.
    */
-  send(key: string): Promise<RetryResult> {
-    return this.outbox.approve(key);
+  send(key: string, options?: RetryOptions): Promise<RetryResult> {
+    return this.outbox.approve(key, options);
   }
 
   /**
@@ -175,13 +176,10 @@ export class EmergencyOutbox {
    * Flush (or kick auto-flush) afterwards.
    */
   async sendAll(owner?: string): Promise<string[]> {
-    const waiting = (await this.outbox.list()).filter(
-      // A key the server refused needs a new key, which only the person's own
-      // Send (`send(key)`, which reports `newKey`) should decide.
-      (e) => e.status === "needs_confirmation" && e.item.kind === EMERGENCY_KIND && e.item.owner === owner && e.item.stuckReason !== "key_conflict",
-    );
+    const waiting = (await this.outbox.list()).filter((e) => e.status === "needs_confirmation" && e.item.kind === EMERGENCY_KIND && e.item.owner === owner);
     const approved: string[] = [];
     for (const { item } of waiting) {
+      // Refuses a message that needs a new key: only its own Send may allow that.
       const result = await this.outbox.approve(item.key);
       if (result.ok) approved.push(result.key);
     }

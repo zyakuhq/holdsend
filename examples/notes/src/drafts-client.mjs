@@ -199,9 +199,10 @@ async function render() {
         ...(status === "stuck"
           ? [
               el("button", { type: "button", "data-action": "retry", onclick: () => act(async () => {
-                  // Retrying a key conflict gives the edit a new key, so it may be stored twice. Ask before retry(): once it returns, any flush may send it.
-                  if (item.stuckReason === "key_conflict" && !window.confirm("The server holds a different edit under this edit's key. Send this one as a new edit? The draft may show it twice.")) return;
-                  await outbox.retry(item.key);
+                  // A key conflict can go only with a new key, so the edit may be stored twice: retry() refuses until the person agrees.
+                  const result = await outbox.retry(item.key);
+                  if (result.ok || result.reason !== "key_conflict") return;
+                  if (window.confirm("The server holds a different edit under this edit's key. Send this one as a new edit? The draft may show it twice.")) await outbox.retry(item.key, { allowNewKey: true });
                 }) }, "Try again"),
               el("button", { type: "button", "data-action": "discard", onclick: () => act(async () => {
                   await outbox.discard(item.key);

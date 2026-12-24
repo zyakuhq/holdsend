@@ -78,12 +78,15 @@ function ItemButton({ label, item, onClick }) {
 }
 
 /**
- * An item stuck on a key conflict is sent with a new key, which can publish a
- * second copy if the server's request was an earlier version of this note.
- * Ask before retry() or approve(): once they return, any flush may send it.
+ * Runs retry() or approve(). When the server refused this note's key, they
+ * change nothing and say so: it can go only with a new key, which can publish
+ * a second copy. Ask, and allow the new key only after a yes.
  */
-function mayUseNewKey(item) {
-  return item.stuckReason !== "key_conflict" || window.confirm("The server holds a different note under this note's key. Send this one as a new note? You may end up with two.");
+async function askForNewKey(run) {
+  const result = await run();
+  if (result.ok || result.reason !== "key_conflict") return;
+  if (!window.confirm("The server holds a different note under this note's key. Send this one as a new note? You may end up with two.")) return;
+  await run({ allowNewKey: true });
 }
 
 export function App({ outbox, owner, durable }) {
@@ -146,13 +149,11 @@ export function App({ outbox, owner, durable }) {
       return result === "in_flight" ? "Too late to cancel: this note has started sending and may already be published. It will be finished, not sent twice." : undefined;
     },
     approve: async (item) => {
-      if (!mayUseNewKey(item)) return undefined;
-      await outbox.approve(item.key);
+      await askForNewKey((options) => outbox.approve(item.key, options));
       return undefined;
     },
     retry: async (item) => {
-      if (!mayUseNewKey(item)) return undefined;
-      await outbox.retry(item.key);
+      await askForNewKey((options) => outbox.retry(item.key, options));
       return undefined;
     },
     discard: async (item) => {

@@ -29,6 +29,17 @@ What to change in your code when you move to a new release. Releases before 1.0 
 
   Three behaviours changed with them. `editLinks` sits on the update you name, never on `state.latest`: track what the edit box was filled from, or an edit typed while another device wrote will claim to contain that device's version. `resolveLinks` without `chosenId` sits on the newest open head the person saw, not on `state.latest` (a head that arrived after the screen was drawn was replaced as current). And for a version a person combined from several heads, pass the heads its text was made from, not every head drawn while they typed.
 
+- **A new key needs the person's yes** ([decision 0039](decisions/0039-a-new-key-needs-a-yes.md)). When the server refused an item's key (`stuckReason: "key_conflict"`), `outbox.retry(key)`, `outbox.approve(key)` and `emergency.send(key)` gave it a new key at once, which can publish a second copy. Now they change nothing and return `{ ok: false, reason: "key_conflict" }`. Without an edit nothing is lost, but Try again does nothing for such an item. TypeScript points at this only if you switch over every `reason`. The edit, wherever you call one of the three:
+
+  ```ts
+  const result = await outbox.retry(key);
+  if (!result.ok && result.reason === "key_conflict" && (await askThePerson("Send it as a new one? It may arrive twice."))) {
+    await outbox.retry(key, { allowNewKey: true });
+  }
+  ```
+
+  Every other item keeps its key, as before.
+
 ### Behaves differently (no code edit, but check)
 
 These do not change any type, so TypeScript will not point at them.
@@ -43,7 +54,7 @@ These do not change any type, so TypeScript will not point at them.
 - **`giveUpAfterMs` counts only time when something tries to send.** Of a gap between two attempts with no answer, at most `giveUpAfterMs / 8` (3 hours by default) or the longest retry delay counts. An item that sat offline for days is no longer marked `"unreachable"` on its first failed try after reconnecting; a request that keeps failing while the app is open still gives up after about `giveUpAfterMs`, later when its tries are hours apart. [Decision 0031](decisions/0031-a-pause-is-not-silence.md).
 - **`startAutoFlush` and `startNativeAutoFlush` clear the backoff of items with no answer when the connection comes back**, so those items go at once instead of after up to five minutes. Items the server answered (busy, 429, 5xx) keep their backoff. A failed clear goes to `onError`. [Decision 0030](decisions/0030-reconnect-clears-no-answer-backoff.md).
 - **`handleIdempotent` (`@holdsend/server`) rolls back a non-2xx result from `create` for a request without an `Idempotency-Key` too.** In 0.2 only keyed requests were rolled back, so a `create` that wrote and then answered `422` or `500` kept its write when the client sent no key. The answer and the `"unkeyed"` outcome are the same. If your `create` relied on a non-2xx answer committing (an audit row, say), return a 2xx or write it outside `create`. With `requireKey: true` nothing changes. Reported in [#122](https://github.com/zyakuhq/holdsend/issues/122).
-- **Emergency messages (`@holdsend/core/emergency`).** The same words written again within ten minutes of a message stuck with no answer now return that message (`duplicate: true`, same key) instead of queuing a new one, and that message still holds later ones; show its status and offer Try again (`outbox.retry(key)`). Only a message the server refused is left out, as before. `sendAll` leaves out a message stuck on a key conflict; give it its own Send, and ask the person before calling `send(key)`, which gives it a new key. Decision 0036.
+- **Emergency messages (`@holdsend/core/emergency`).** The same words written again within ten minutes of a message stuck with no answer now return that message (`duplicate: true`, same key) instead of queuing a new one, and that message still holds later ones; show its status and offer Try again (`outbox.retry(key)`). Only a message the server refused is left out, as before. `sendAll` leaves out a message stuck on a key conflict; give it its own Send (see "A new key needs the person's yes" above). Decision 0036.
 - **Drafts.** `resolveLinks` throws a `RangeError` when it would settle more than 100 other heads (the server refused such an update with 400 before); settle in steps of at most 101 seen heads. `postgresDraftSchema()` is now one `DO` statement that takes an advisory lock, so instances that run it at once no longer fail; it still runs through any `query`, but do not split its text on `;`. Decision 0037.
 
 ### May change (old code keeps working)

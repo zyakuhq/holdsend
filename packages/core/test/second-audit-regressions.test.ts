@@ -238,7 +238,7 @@ describe("N5: flushing from a change listener", () => {
 });
 
 describe("N9: a person's Try again after a key conflict", () => {
-  it("says the key changed, so the app can ask first", async () => {
+  it("changes nothing until the app says the person agreed to a new key", async () => {
     const t = Date.parse("2026-10-25T12:00:00Z");
     const outbox = new Outbox<Payload>({
       store: new MemoryStore(),
@@ -249,9 +249,69 @@ describe("N9: a person's Try again after a key conflict", () => {
     const item = await outbox.add("post.create", { text: "edited draft" });
     await outbox.flush();
     expect((await outbox.list())[0]?.item.stuckReason).toBe("key_conflict");
-    const result = await outbox.retry(item.key);
+    const before = await outbox.list();
+    expect(await outbox.retry(item.key)).toEqual({ ok: false, reason: "key_conflict" });
+    expect(await outbox.list()).toEqual(before);
+    const result = await outbox.retry(item.key, { allowNewKey: true });
     expect(result).toMatchObject({ ok: true, newKey: true });
     expect(result.ok && result.key).not.toBe(item.key);
+  });
+});
+
+describe("a new key needs the person's yes (decision 0039)", () => {
+  const T = Date.parse("2026-12-24T12:00:00Z");
+  function setup(outcome: AttemptOutcome) {
+    const clock = { t: T };
+    const store = new MemoryStore<Payload>();
+    const sentKeys: string[] = [];
+    let current = outcome;
+    const tab = () =>
+      new Outbox<Payload>({
+        store,
+        now: () => clock.t,
+        policy: { claimRenewMs: 0 },
+        send: async (item) => (sentKeys.push(item.key), current),
+      });
+    return { clock, store, sentKeys, tab, answer: (next: AttemptOutcome) => (current = next) };
+  }
+
+  it("approve() leaves the item unapproved and unsent until then", async () => {
+    const { clock, store, sentKeys, tab } = setup({ type: "conflict" });
+    const outbox = tab();
+    const item = await outbox.add("post.create", { text: "old words" });
+    await outbox.flush();
+    clock.t += 31 * 24 * 60 * 60 * 1000;
+    const before = await store.read();
+    expect(await outbox.approve(item.key)).toEqual({ ok: false, reason: "key_conflict" });
+    expect(await outbox.approve(item.key, { allowNewKey: false })).toEqual({ ok: false, reason: "key_conflict" });
+    expect(await store.read()).toEqual(before);
+    await outbox.flush();
+    expect(sentKeys).toEqual([item.key]);
+    expect(await outbox.approve(item.key, { allowNewKey: true })).toMatchObject({ ok: true, newKey: true });
+  });
+
+  it("asks even when the item became a key conflict after the screen was drawn", async () => {
+    const { sentKeys, tab, answer } = setup({ type: "refused" });
+    const [here, there] = [tab(), tab()];
+    const item = await here.add("post.create", { text: "two tabs" });
+    await here.flush();
+    const drawn = (await here.list())[0]!;
+    expect(drawn.item.stuckReason).toBe("refused");
+    // The other tab tries again, and now the server refuses the key itself.
+    answer({ type: "conflict" });
+    await there.retry(item.key);
+    await there.flush();
+    expect(await here.retry(drawn.item.key)).toEqual({ ok: false, reason: "key_conflict" });
+    await here.flush();
+    expect(new Set(sentKeys)).toEqual(new Set([item.key]));
+  });
+
+  it("allowNewKey never changes the key of an item that can keep it", async () => {
+    const { tab } = setup({ type: "refused" });
+    const outbox = tab();
+    const item = await outbox.add("post.create", { text: "refused" });
+    await outbox.flush();
+    expect(await outbox.retry(item.key, { allowNewKey: true })).toEqual({ ok: true, key: item.key, newKey: false });
   });
 });
 

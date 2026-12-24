@@ -515,7 +515,8 @@ describe("EmergencyOutbox: pre-audit review (2026-12-18)", () => {
     const old = await emergency.write("Second", { owner: "p1", writtenAt: T0 });
     expect((await emergency.outbox.list()).map((e) => e.status)).toEqual(["needs_confirmation", "needs_confirmation"]);
     expect(await emergency.sendAll("p1")).toEqual([old.item.key]);
-    const own = await emergency.send(conflict.item.key);
+    expect(await emergency.send(conflict.item.key)).toEqual({ ok: false, reason: "key_conflict" });
+    const own = await emergency.send(conflict.item.key, { allowNewKey: true });
     expect(own).toMatchObject({ ok: true, newKey: true });
   });
 });

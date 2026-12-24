@@ -36,7 +36,7 @@ export {
 
 // The state machine itself (claim, settle, renewal and the rest) stays
 // internal, so it can change without breaking anyone; use Outbox.
-export { needsConfirmation, statusOf, type CancelResult, type DiscardResult, type RetryResult, type RetryStarted } from "./transitions.js";
+export { needsConfirmation, statusOf, type CancelResult, type DiscardResult, type RetryOptions, type RetryResult, type RetryStarted } from "./transitions.js";
 
 export { NotJsonError, assertPlainJson } from "./json.js";
 

@@ -229,6 +229,39 @@ export function runEmergencyScenarios() {
     await context.close();
   });
 
+  test("emergency: a message whose key the server refused asks before it goes with a new key", async () => {
+    const context = await browser.newContext();
+    let refusedKey;
+    await context.route("**/api/emergency-messages", async (route) => {
+      const request = route.request();
+      const key = request.headers()["idempotency-key"];
+      if (request.method() !== "POST" || (refusedKey !== undefined && key !== refusedKey)) return route.continue();
+      refusedKey = key;
+      await route.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify({ code: "key_conflict" }) });
+    });
+    const page = await openPage(context);
+    const user = await userOf(page);
+    let answer = "dismiss";
+    let asked = 0;
+    page.on("dialog", (dialog) => {
+      asked += 1;
+      void dialog[answer]();
+    });
+    await write(page, "The bridge is closed");
+    await page.waitForSelector("#outbox li[data-status='stuck']");
+    await page.click("#outbox button[data-action='retry']");
+    await waitUntil(() => asked === 1, "the question");
+    await new Promise((r) => setTimeout(r, 2500));
+    assert.deepEqual(await received(user), [], "a No must not send the message");
+    assert.equal((await waiting(page)).length, 1);
+
+    answer = "accept";
+    await page.click("#outbox button[data-action='retry']");
+    await waitUntil(async () => (await received(user)).length === 1, "the message after a Yes");
+    assert.equal(asked, 2);
+    await context.close();
+  });
+
   test("emergency: on a shared browser, another person neither sees nor sends someone else's messages", async () => {
     const context = await browser.newContext();
     const page = await openPage(context);

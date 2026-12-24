@@ -23,6 +23,7 @@ import {
   statusOf,
   type CancelResult,
   type DiscardResult,
+  type RetryOptions,
   type RetryResult,
 } from "./transitions.js";
 import { resolvePolicy, type AttemptOutcome, type ItemStatus, type OutboxItem, type Policy, type PolicyOptions } from "./types.js";
@@ -214,14 +215,23 @@ export class Outbox<P = unknown> {
     return this.change((items) => cancelItem(items, key));
   }
 
-  /** Approves one item that waited longer than the confirmation age. See RetryResult for `newKey`. */
-  approve(key: string): Promise<RetryResult> {
-    return this.change((items) => approveItem(items, key, this.now(), this.makeKey, this.policy));
+  /**
+   * Approves one item that needs confirmation. If the server refused its key
+   * as a conflict, this changes nothing and says `key_conflict` unless
+   * `allowNewKey` is set: ask the person first (see RetryOptions).
+   */
+  approve(key: string, options?: RetryOptions): Promise<RetryResult> {
+    return this.change((items) => approveItem(items, key, this.now(), options?.allowNewKey ? this.makeKey : undefined, this.policy));
   }
 
-  /** Resets one stuck item for sending. See RetryResult for when its key changes and what that means. */
-  retry(key: string): Promise<RetryResult> {
-    return this.change((items) => retryItem(items, key, this.now(), this.makeKey, this.policy));
+  /**
+   * Resets one stuck item for sending, with its same key. If the server
+   * refused that key as a conflict, this changes nothing and says
+   * `key_conflict` unless `allowNewKey` is set: ask the person first (see
+   * RetryOptions).
+   */
+  retry(key: string, options?: RetryOptions): Promise<RetryResult> {
+    return this.change((items) => retryItem(items, key, this.now(), options?.allowNewKey ? this.makeKey : undefined, this.policy));
   }
 
   discard(key: string): Promise<DiscardResult> {
@@ -272,7 +282,9 @@ export class Outbox<P = unknown> {
   }
 
   /**
-   * Sends everything sendable (for `owner`, if given; every owner otherwise).
+   * Sends everything sendable (for `owner`, if given; every owner otherwise,
+   * so where people share a device, do not call it before you know who is
+   * signed in).
    * Only one flush runs at a time per Outbox. Flushes asked for while one
    * runs are queued, each owner once, and run before the returned promise
    * resolves, so nothing asked for in the meantime is missed.

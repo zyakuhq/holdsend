@@ -139,23 +139,24 @@ function markSent(id) {
 }
 
 /**
- * A message stuck on a key conflict is sent with a new key, which can deliver
- * a second copy. Ask before send() or retry(): once they return, any flush
- * may send it.
+ * Runs retry() or approve(). When the server refused this message's key, they
+ * change nothing and say so: it can go only with a new key, which can publish
+ * a second copy. Ask, and allow the new key only after a yes.
  */
-function mayUseNewKey(item) {
-  return item.stuckReason !== "key_conflict" || window.confirm("The server holds a different message under this message's key. Send this one as a new message? It may arrive twice.");
+async function askForNewKey(run) {
+  const result = await run();
+  if (result.ok || result.reason !== "key_conflict") return;
+  if (!window.confirm("The server holds a different message under this message's key. Send this one as a new message? It may arrive twice.")) return;
+  await run({ allowNewKey: true });
 }
 
 const actions = {
   send: async (item) => {
-    if (!mayUseNewKey(item)) return undefined;
-    await emergency.send(item.key);
+    await askForNewKey((options) => emergency.send(item.key, options));
     return undefined;
   },
   retry: async (item) => {
-    if (!mayUseNewKey(item)) return undefined;
-    await outbox.retry(item.key);
+    await askForNewKey((options) => outbox.retry(item.key, options));
     return undefined;
   },
   discard: async (item) => {

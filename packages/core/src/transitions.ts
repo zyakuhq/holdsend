@@ -249,22 +249,29 @@ export function cancel(items: OutboxItem[], key: string): CancelResult {
  * the same: an earlier attempt may already be on the server, and the same key
  * is what makes the server answer with that original. The one exception is
  * an item whose key the server already refused as a conflict: resending it
- * with that key could only be refused again, so it gets a new one, and the
- * result says so (`newKey: true`, see RetryResult for what that means).
+ * with that key could only be refused again, so it needs a new one. Without
+ * `newKey` (the person has not agreed to that) nothing changes.
  */
-export function approve(items: OutboxItem[], key: string, now: number, newKey: () => string, policy: Policy = DEFAULT_POLICY): RetryResult {
+export function approve(items: OutboxItem[], key: string, now: number, newKey: (() => string) | undefined, policy: Policy = DEFAULT_POLICY): RetryResult {
   const item = find(items, key);
   if (!item || item.state === "sent") return { ok: false, reason: "not_found" };
   if (!needsConfirmation(item, now, policy)) return { ok: false, reason: "not_waiting_for_approval" };
-  item.approvedAt = now;
-  const replaced = item.state === "stuck" && item.stuckReason === "key_conflict";
-  if (replaced) item.key = newKey();
-  freshStart(item);
-  return { ok: true, key: item.key, newKey: replaced };
+  const result = freshStart(item, newKey);
+  if (result.ok) item.approvedAt = now;
+  return result;
 }
 
-/** Clears everything an earlier run of attempts left behind, after a person decided to send again. */
-function freshStart(item: OutboxItem): void {
+/**
+ * Clears everything an earlier run of attempts left behind, after a person
+ * decided to send again. Changes nothing if that needs a new key and none may
+ * be made.
+ */
+function freshStart(item: OutboxItem, newKey: (() => string) | undefined): RetryResult {
+  const replaced = item.stuckReason === "key_conflict";
+  if (replaced) {
+    if (!newKey) return { ok: false, reason: "key_conflict" };
+    item.key = newKey();
+  }
   item.state = "waiting";
   item.attempts = 0;
   delete item.claimedAt;
@@ -277,30 +284,40 @@ function freshStart(item: OutboxItem): void {
   delete item.timeouts;
   delete item.lastError;
   delete item.lastAttempt;
+  return { ok: true, key: item.key, newKey: replaced };
 }
 
 /**
  * What a person's Send (approve) or Try again (retry) did. `ok: false` says
- * why nothing changed: the item is gone (`not_found`), or it is not in the
- * state that button is for.
+ * why nothing changed: the item is gone (`not_found`), it is not in the state
+ * that button is for, or it can go only with a new key and the call did not
+ * allow one (`key_conflict`, see RetryOptions).
  */
 export type RetryResult =
   | RetryStarted
-  | { ok: false; reason: "not_found" | "not_stuck" | "not_waiting_for_approval" };
+  | { ok: false; reason: "not_found" | "not_stuck" | "not_waiting_for_approval" | "key_conflict" };
+
+export interface RetryOptions {
+  /**
+   * The person agreed that this item may be sent with a new key. Only an item
+   * whose key the server refused as a conflict needs one: the server holds a
+   * DIFFERENT request under the old key, so the old key can never succeed. If
+   * that request was an earlier version of this same content (for example the
+   * app changed what it sends between attempts), sending with a new key can
+   * publish a second copy. So call without this first; when the result is
+   * `reason: "key_conflict"`, ask the person, and only after a yes call again
+   * with it. Any other item keeps its key even with this set.
+   */
+  allowNewKey?: boolean;
+}
 
 export interface RetryStarted {
   ok: true;
   /** The key the item will be sent with. */
   key: string;
   /**
-   * True when the item got a new key. That happens only after a key
-   * conflict: the server holds a DIFFERENT request under the old key, so the
-   * old key can never succeed. Be honest with the person here: if the
-   * request under the old key was an earlier version of this same content
-   * (for example the app changed what it sends between attempts), sending
-   * with a new key can publish a second copy. By the time this is returned
-   * the item is waiting and any flush may send it, so ask the person BEFORE
-   * calling, when the item's `stuckReason` is `"key_conflict"`.
+   * True when the item got a new key, which happens only after a key conflict
+   * and only with `allowNewKey` (see RetryOptions).
    */
   newKey: boolean;
 }
@@ -308,16 +325,14 @@ export interface RetryStarted {
 /**
  * A person retries one stuck item. Its attempts are reset. It keeps its key,
  * so a copy that did reach the server is answered with, not duplicated,
- * unless the server refused the key itself as a conflict (see RetryResult).
+ * unless the server refused the key itself as a conflict: then it needs
+ * `newKey`, and without it (the person has not agreed) nothing changes.
  */
-export function retry(items: OutboxItem[], key: string, now: number, newKey: () => string, policy: Policy = DEFAULT_POLICY): RetryResult {
+export function retry(items: OutboxItem[], key: string, now: number, newKey: (() => string) | undefined, policy: Policy = DEFAULT_POLICY): RetryResult {
   const item = find(items, key);
   if (!item || item.state === "sent") return { ok: false, reason: "not_found" };
   if (statusOf(item, now, policy) !== "stuck") return { ok: false, reason: "not_stuck" };
-  const replaced = item.stuckReason === "key_conflict";
-  if (replaced) item.key = newKey();
-  freshStart(item);
-  return { ok: true, key: item.key, newKey: replaced };
+  return freshStart(item, newKey);
 }
 
 export type DiscardResult =

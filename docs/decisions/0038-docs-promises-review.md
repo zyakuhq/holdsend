@@ -19,7 +19,7 @@ The final-audit brief lists the docs that make promises: every promise must matc
 
 ## Recorded, not changed
 
-- **The question uses the item as last drawn.** If another tab retried it in the last two seconds and the server then refused its key, a click here gives it a new key with no question. Reading the item again first would narrow this, not close it; closing it needs a `retry()` that can refuse to change the key, which is an API question for the final audit.
+- **The question uses the item as last drawn.** If another tab retried it in the last two seconds and the server then refused its key, a click here gives it a new key with no question. Reading the item again first would narrow this, not close it; closing it needs a `retry()` that can refuse to change the key, which is an API question for the final audit. (Settled two days later: [decision 0039](0039-a-new-key-needs-a-yes.md).)
 - **Not covered by tests:** the question on the emergency and drafts pages and in the Expo app, and the snippets inside doc comments (the test reads Markdown only).
-- **`flush()` with no owner still sends every owner's items.** That is right for an app with one person, and the type does not allow `null`. Making the owner required, or refusing `null`, would change the API or the core's size (3 bytes left). The final audit should say whether 1.0 should keep it.
+- **`flush()` with no owner still sends every owner's items.** That is right for an app with one person, and the type does not allow `null`. Making the owner required, or refusing `null`, would change the API or the core's size (3 bytes left). The final audit should say whether 1.0 should keep it. (Kept: [decision 0039](0039-a-new-key-needs-a-yes.md).)
 - **The code snippets are checked by rules, not compiled in CI.** Compiling them needs stubs for React Native and Express.

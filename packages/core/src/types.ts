@@ -60,7 +60,7 @@ export interface OutboxItem<P = unknown> {
   /**
    * The idempotency key. Minted once when the item is added and sent on every
    * attempt. It only changes when the server proves the old key can never
-   * succeed (a key conflict) and the person asks to retry.
+   * succeed (a key conflict) and the person agrees to a new one (`allowNewKey`).
    */
   key: string;
   /** App-defined label, for example "post.create". Not interpreted by HoldSend. */
