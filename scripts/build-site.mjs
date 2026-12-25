@@ -93,6 +93,7 @@ export const PAGES = [
       ["0037 Drafts on two devices, reviewed before the audit", "docs/decisions/0037-drafts-review.md"],
       ["0038 Docs that make promises, checked against the code", "docs/decisions/0038-docs-promises-review.md"],
       ["0039 A new key needs the person's yes", "docs/decisions/0039-a-new-key-needs-a-yes.md"],
+      ["0040 Claims and takeover, reviewed", "docs/decisions/0040-claims-and-takeover-review.md"],
     ],
   ],
   [

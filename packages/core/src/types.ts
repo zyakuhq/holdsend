@@ -69,7 +69,9 @@ export interface OutboxItem<P = unknown> {
   payload: P;
   /**
    * Who wrote it (for example a user id). A flush for one owner never sends
-   * another owner's items, so a shared device never posts as the wrong person.
+   * another owner's items. A flush already running does not notice that the
+   * person changed: with cookie sessions, compare `item.owner` with the
+   * signed-in person in `send()` and on the server (decision 0040).
    */
   owner?: string;
   /** When the person wrote it, from the device clock (epoch ms). Set once. */
@@ -79,7 +81,9 @@ export interface OutboxItem<P = unknown> {
    * Automatic attempts used since the item was added or last reset by a
    * person. Attempts that got no answer at all (offline, timeout, a network
    * that says it is connected but is not) do not count: they say nothing
-   * about the request, only about the network.
+   * about the request, only about the network. An attempt whose sender died
+   * (the app was killed mid-send) does count, so an item that crashes the app
+   * is not tried forever.
    */
   attempts: number;
   /**

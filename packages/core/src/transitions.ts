@@ -87,8 +87,9 @@ export function statusOf(item: OutboxItem, now: number, policy: Policy = DEFAULT
   if (needsConfirmation(item, now, policy)) return "needs_confirmation";
   if (item.state === "stuck") return "stuck";
   if (isClaimLive(item, now, policy)) return "sending";
-  // A dead claim with no automatic attempts left will never be picked up again.
-  if (item.state === "sending" && item.attempts >= policy.maxAttempts) return "stuck";
+  // No automatic attempts left: a dead claim, or an item left waiting by a
+  // sender with a higher maxAttempts. It will never be picked up again.
+  if (item.attempts >= policy.maxAttempts) return "stuck";
   // Tried before without an answer: it may be on the server, so it is
   // finished with its same key, never silently dropped.
   if (item.touched) return "sending";
@@ -112,6 +113,8 @@ export function claim<P>(
   if (!item || !isSendable(item, now, policy, owner)) return null;
   // Taking over a claim nobody renewed: its sender died mid-send, with no answer.
   if (item.state === "sending") item.lastAttempt = "no_answer";
+  // An older reason says nothing about this attempt, should its sender die.
+  else delete item.lastAttempt;
   // A pause is not silence (decision 0031): of a gap since the last attempt
   // with no answer (offline, app closed), at most giveUpAfterMs / 8 counts,
   // or the longest retry delay if that is longer (a short giveUpAfterMs).
@@ -362,7 +365,9 @@ export function discard(items: OutboxItem[], key: string, now: number, policy: P
  * How long until something waiting may be tried again, in ms from `now`, or
  * undefined if nothing is waiting on time: the end of an item's backoff, or
  * the moment another sender's claim goes stale (if that sender died, nobody
- * else will look at the item again unless a flush runs then).
+ * else will look at the item again unless a flush runs then). 0 when an item
+ * may go already: it became due while the pass was sending something else
+ * (decision 0040).
  */
 export function nextWakeMs(items: OutboxItem[], now: number, policy: Policy = DEFAULT_POLICY, owner?: string): number | undefined {
   let soonest: number | undefined;
@@ -374,7 +379,7 @@ export function nextWakeMs(items: OutboxItem[], now: number, policy: Policy = DE
     if (!forOwner(item, owner)) continue;
     if (item.attempts >= policy.maxAttempts || needsConfirmation(item, now, policy)) continue;
     if (isClaimLive(item, now, policy)) consider((item.claimedAt ?? 0) + policy.staleClaimMs + 1);
-    else if ((item.state === "waiting" || item.state === "sending") && !retryDue(item, now, policy)) consider(item.retryAt ?? now);
+    else if (item.state === "waiting" || item.state === "sending") consider(retryDue(item, now, policy) ? now : item.retryAt!);
   }
   return soonest;
 }

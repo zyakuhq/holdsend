@@ -11,6 +11,11 @@
  *     the network delivering a request twice, the server failing with a 500
  *     before or during the write;
  *   - a sender crashing mid-send (its claim is left behind and must go stale);
+ *   - a request or an answer that arrives late, after the claim went stale and
+ *     another sender (or a person) took the item over;
+ *   - a server so slow in the write that another request takes its claim over,
+ *     or purgeExpired() removes it;
+ *   - people pressing Try again, Send and Discard at any point;
  *   - device clocks ahead of or behind the server;
  *   - time passing.
  *
@@ -19,7 +24,8 @@
  * outbox is flushed until empty. Then:
  *
  *   1. every item that was not cancelled exists on the server EXACTLY once;
- *   2. every cancelled item exists ZERO times;
+ *   2. every item cancelled, or discarded with "discarded", exists ZERO times,
+ *      and one discarded with "discarded_may_exist" at most once;
  *   3. nothing exists on the server that no one wrote;
  *   4. a stored written time is never after arrival and is the time the
  *      person wrote it, or arrival when the device clock ran ahead.
@@ -32,9 +38,9 @@ import { MemoryStore, Outbox, classifyResponse, type AttemptOutcome, type Outbox
 import { MemoryIdempotencyStore, handleIdempotent, type MemoryTx } from "../src/index.js";
 
 type Payload = { text: string };
-type Fate = "ok" | "drop_request" | "drop_response" | "duplicate" | "server_error" | "write_fails" | "crash";
+type Fate = "ok" | "drop_request" | "drop_response" | "duplicate" | "server_error" | "write_fails" | "crash" | "late_request" | "late_answer" | "slow_server";
 
-const FATES: Fate[] = ["ok", "drop_request", "drop_response", "duplicate", "server_error", "write_fails", "crash"];
+const FATES: Fate[] = ["ok", "drop_request", "drop_response", "duplicate", "server_error", "write_fails", "crash", "late_request", "late_answer", "slow_server"];
 const MIN = 60 * 1000;
 
 type Step =
@@ -44,7 +50,13 @@ type Step =
   | { kind: "cancel"; index: number }
   | { kind: "flush"; sender: number }
   | { kind: "flush_together"; senders: number }
-  | { kind: "advance"; ms: number };
+  | { kind: "advance"; ms: number }
+  /** What was held back (late_request, late_answer, slow_server) goes on now. */
+  | { kind: "late_arrives" }
+  /** The server's hourly cleanup runs. */
+  | { kind: "purge" }
+  /** A person presses Try again or Send (whichever the item offers), or Discard. */
+  | { kind: "press"; index: number; button: "send" | "discard" };
 
 const stepArb: fc.Arbitrary<Step> = fc.oneof(
   { weight: 4, arbitrary: fc.record({ kind: fc.constant("add" as const), text: fc.string({ minLength: 1, maxLength: 12 }), clockSkewMs: fc.integer({ min: -2 * 60 * MIN, max: 90 * 1000 }) }) },
@@ -53,6 +65,9 @@ const stepArb: fc.Arbitrary<Step> = fc.oneof(
   { weight: 3, arbitrary: fc.record({ kind: fc.constant("flush" as const), sender: fc.nat(2) }) },
   { weight: 2, arbitrary: fc.record({ kind: fc.constant("flush_together" as const), senders: fc.integer({ min: 2, max: 3 }) }) },
   { weight: 2, arbitrary: fc.record({ kind: fc.constant("advance" as const), ms: fc.integer({ min: 0, max: 4 * MIN }) }) },
+  { weight: 1, arbitrary: fc.record({ kind: fc.constant("late_arrives" as const) }) },
+  { weight: 1, arbitrary: fc.record({ kind: fc.constant("purge" as const) }) },
+  { weight: 1, arbitrary: fc.record({ kind: fc.constant("press" as const), index: fc.nat(30), button: fc.constantFrom("send" as const, "discard" as const) }) },
 );
 
 interface Created {
@@ -70,7 +85,7 @@ async function runHistory(steps: Step[], fates: Fate[], makeStore: () => Store<P
   const idem = new MemoryIdempotencyStore({ now });
   const created: Created[] = [];
   let failNextWrite = false;
-  const serve = async (headers: Record<string, string>, body: Payload) => {
+  const serve = async (headers: Record<string, string>, body: Payload, during?: () => Promise<void>) => {
     const arrivedAt = clock;
     // This request's write, kept only if its transaction commits ("created").
     let mine: Created | null = null;
@@ -87,6 +102,7 @@ async function runHistory(steps: Step[], fates: Fate[], makeStore: () => Store<P
           failNextWrite = false;
           throw new Error("database write failed");
         }
+        await during?.();
         mine = { key: ctx.key ?? "", text: body.text, writtenAt: ctx.writtenAt, arrivedAt };
         return { status: 201, body: { id: `post-${created.length + 1}` } };
       },
@@ -101,6 +117,14 @@ async function runHistory(steps: Step[], fates: Fate[], makeStore: () => Store<P
   let reliable = false;
   /** Per sender: called when that sender's app is killed mid-send. */
   const onCrash = new Map<number, () => void>();
+  /** Per sender: called when its request is held back, so the history can go on while it waits. */
+  const onHeld = new Map<number, () => void>();
+  let heldBack: (() => void)[] = [];
+  const holdBack = (sender: number) =>
+    new Promise<void>((resolve) => {
+      heldBack.push(resolve);
+      onHeld.get(sender)?.();
+    });
 
   const send = async (sender: number, item: OutboxItem<Payload>, ctx: { headers: Record<string, string> }): Promise<AttemptOutcome> => {
     const fate: Fate = reliable ? "ok" : nextFate();
@@ -113,6 +137,20 @@ async function runHistory(steps: Step[], fates: Fate[], makeStore: () => Store<P
         // The app is killed mid-send: this promise never settles.
         onCrash.get(sender)?.();
         return new Promise<AttemptOutcome>(() => undefined);
+      case "late_request": {
+        await holdBack(sender);
+        const a = await serve(ctx.headers, item.payload);
+        return classifyResponse(a.status, (a.body as { code?: string }).code);
+      }
+      case "late_answer": {
+        const a = await serve(ctx.headers, item.payload);
+        await holdBack(sender);
+        return classifyResponse(a.status, (a.body as { code?: string }).code);
+      }
+      case "slow_server": {
+        const a = await serve(ctx.headers, item.payload, () => holdBack(sender));
+        return classifyResponse(a.status, (a.body as { code?: string }).code);
+      }
       case "write_fails": {
         failNextWrite = true;
         const a = await serve(ctx.headers, item.payload);
@@ -138,20 +176,45 @@ async function runHistory(steps: Step[], fates: Fate[], makeStore: () => Store<P
     new Outbox<Payload>({ store, send: (item, ctx) => send(index, item, ctx), now, policy: { claimRenewMs: 0, maxAttempts: 4 } });
   const senders = [newSender(0), newSender(1), newSender(2)];
   const written: { key: string; text: string; writtenAt: number }[] = [];
+  /** Cancelled or discarded as never sent: must not exist on the server. */
   const cancelled = new Set<string>();
+  /** Discarded with "may exist": at most one copy. */
+  const mayExist = new Set<string>();
+  /** Flushes still waiting for something the network held back, per sender. */
+  const waiting = new Map<number, Promise<unknown>>();
 
-  /** Runs one sender's flush; if its app is killed mid-send, it is replaced (an app restart). */
-  const flushOn = async (index: number) => {
-    let killed = false;
-    const crash = new Promise<void>((resolve) => {
-      onCrash.set(index, () => {
-        killed = true;
-        resolve();
-      });
-    });
-    await Promise.race([senders[index]!.flush("person-a").catch(() => undefined), crash]);
+  /** Everything held back arrives, and the flushes that waited for it run on (they may be held back again). */
+  const lateArrives = async () => {
+    const release = heldBack;
+    heldBack = [];
+    for (const go of release) go();
+    const flushes = [...waiting];
+    waiting.clear();
+    // All at once: each must be watched before any of them runs on.
+    await Promise.all(flushes.map(([index, flush]) => settleOrHold(index, flush)));
+  };
+
+  /**
+   * Waits for one sender's flush. If its app is killed mid-send, it is
+   * replaced (an app restart); if its request is held back, the history goes
+   * on without it until `lateArrives`.
+   */
+  const settleOrHold = async (index: number, flush: Promise<unknown>) => {
+    const ended = await Promise.race([
+      flush.then(() => "done" as const),
+      new Promise<"killed">((resolve) => onCrash.set(index, () => resolve("killed"))),
+      new Promise<"held">((resolve) => onHeld.set(index, () => resolve("held"))),
+    ]);
     onCrash.delete(index);
-    if (killed) senders[index] = newSender(index);
+    onHeld.delete(index);
+    if (ended === "killed") senders[index] = newSender(index);
+    if (ended === "held") waiting.set(index, flush);
+  };
+
+  const flushOn = async (index: number) => {
+    // Still waiting for an answer: another flush would only join that one.
+    if (waiting.has(index)) return;
+    await settleOrHold(index, senders[index]!.flush("person-a").catch(() => undefined));
   };
 
   for (const step of steps) {
@@ -185,6 +248,27 @@ async function runHistory(steps: Step[], fates: Fate[], makeStore: () => Store<P
       case "advance":
         clock += step.ms;
         break;
+      case "late_arrives":
+        await lateArrives();
+        break;
+      case "purge":
+        await idem.purgeExpired();
+        break;
+      case "press": {
+        const entries = await senders[0]!.list();
+        const entry = entries[step.index % Math.max(1, entries.length)];
+        if (!entry) break;
+        const key = entry.item.key;
+        if (step.button === "send") {
+          if (entry.status === "needs_confirmation") await senders[0]!.approve(key);
+          else await senders[0]!.retry(key);
+        } else {
+          const result = await senders[0]!.discard(key);
+          if (result === "discarded") cancelled.add(key);
+          if (result === "discarded_may_exist") mayExist.add(key);
+        }
+        break;
+      }
     }
   }
 
@@ -203,6 +287,8 @@ async function runHistory(steps: Step[], fates: Fate[], makeStore: () => Store<P
     if ((await final.list()).length === 0) break;
     clock += 10 * MIN; // past any retry delay before the next round
   }
+  // Whatever is still held back arrives after everything was settled.
+  while (heldBack.length > 0) await lateArrives();
 
   // ---- invariants -------------------------------------------------------------
   expect(await final.list()).toEqual([]);
@@ -215,6 +301,10 @@ async function runHistory(steps: Step[], fates: Fate[], makeStore: () => Store<P
       expect(copies, `cancelled item ${w.key} must never be created`).toHaveLength(0);
       continue;
     }
+    if (mayExist.has(w.key)) {
+      expect(copies.length, `discarded item ${w.key} must exist at most once`).toBeLessThanOrEqual(1);
+      continue;
+    }
     expect(copies, `item ${w.key} must exist exactly once`).toHaveLength(1);
     const copy = copies[0]!;
     expect(copy.text).toBe(w.text);
@@ -223,7 +313,9 @@ async function runHistory(steps: Step[], fates: Fate[], makeStore: () => Store<P
       expect(copy.writtenAt).toBe(Math.min(w.writtenAt, copy.arrivedAt));
     }
   }
-  expect(created.length, "nothing may exist that no one wrote").toBe(written.length - cancelled.size);
+  expect(created.length, "nothing may exist that no one wrote").toBe(
+    written.length - cancelled.size - [...mayExist].filter((key) => !byKey.has(key)).length,
+  );
 }
 
 const RUNS = Number(process.env.HOLDSEND_RUNS ?? 300);

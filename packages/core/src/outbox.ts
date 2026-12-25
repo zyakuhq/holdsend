@@ -113,9 +113,11 @@ export interface FlushReport {
    */
   deferredOffline?: boolean;
   /**
-   * Set when items are held by another sender's claim: look again after this
-   * many ms. If that sender died, its claim will then have gone stale and
-   * this sender can take the item over.
+   * Set when an item waits on time: look again after this many ms. It is the
+   * end of an item's backoff, or the moment another sender's claim goes stale
+   * (if that sender died, this one can then take the item over). 0 when an
+   * item became due while this flush was sending something else. A pass that
+   * ends with `deferredOffline` does not set it.
    */
   nextCheckInMs?: number;
 }
@@ -367,7 +369,11 @@ export class Outbox<P = unknown> {
     const finish = (items: OutboxItem<P>[]) => {
       pruneSent(items);
       const now = this.now();
-      if (offline && items.some((i) => isSendable(i, now, this.policy, owner))) report.deferredOffline = true;
+      if (offline && items.some((i) => isSendable(i, now, this.policy, owner))) {
+        report.deferredOffline = true;
+        // Not a matter of time: "look again in 0 ms" would only spin while offline.
+        return undefined;
+      }
       return nextWakeMs(items, now, this.policy, owner);
     };
     // Save only when there is a sent item to prune: a pass that sent nothing

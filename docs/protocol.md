@@ -117,12 +117,12 @@ What a `Store` keeps on the device is a JSON array of `OutboxItem` objects (see 
 | Value | What happened | What the person can be told |
 | --- | --- | --- |
 | `"no_answer"` | No HTTP answer: the network failed, a redirect was refused, the attempt timed out, or a sender died in the middle (another sender took the item over). | It may already be on the server. The next try uses the same key, so the server answers with the original instead of creating a second copy. |
-| `"server_busy"` | The server answered "not now": 408, 429 or 5xx (also 401, 403 and 425, which may change by themselves, and 409 `in_progress` while the server is still working on this key). | It is retried automatically, with growing waits, up to `maxAttempts` answers (5 by default; 409 `in_progress` does not count). After that it is stuck (`attempts_exhausted`) with its key kept, until a person retries it. |
+| `"server_busy"` | The server answered "not now": 408, 429 or 5xx (also 401, 403 and 425, which may change by themselves, and 409 `in_progress` while the server is still working on this key). | It is retried automatically, with growing waits, up to `maxAttempts` answers (5 by default; 409 `in_progress` does not count, and an attempt whose sender died does). After that it is stuck (`attempts_exhausted`) with its key kept, until a person retries it. |
 | `"refused"` | The server refused the request: any other 4xx, or 409 `key_conflict` (the key holds different content). | Sending the same request again will not help. The item is stuck until a person retries or discards it. |
 
 "No connection" is not a value: it is the device's state right now, not something about the item, so read it from the platform when you draw the screen. `lastAttempt` is cleared when the item is delivered and when a person retries or approves it.
 
-One case has no value: a sender that died during the item's last allowed attempt. Nothing takes the item over, so nothing records the lost answer. `statusOf` shows it as `stuck` while its `state` is still `"sending"`; tell the person what `"no_answer"` says, because it may already be on the server.
+While an attempt is running there may be no value: a new attempt clears the reason of the one before. One other case has no value: a sender that died during the item's last allowed attempt. Nothing takes the item over, so nothing records the lost answer. `statusOf` shows it as `stuck` while its `state` is still `"sending"`; tell the person what `"no_answer"` says, because it may already be on the server.
 
 `outbox.sendNow(owner)` is the person's "Send now": one pass over the same queue, with the same items and the same keys, without waiting for the backoff of earlier failures. Items that wait for a person (stuck, or needing confirmation) still need `retry()` or `approve()`.
 

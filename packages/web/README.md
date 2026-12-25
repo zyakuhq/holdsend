@@ -49,6 +49,17 @@ async function publish(text: string) {
 }
 ```
 
+**When the signed-in person can change while the page is open.** A flush for one owner takes only that owner's items, but a flush already running does not notice a sign-out, and stopping the flusher does not stop it. If your server knows the person by a session cookie, the rest of that flush would go out as the next person, and an item that had already reached the server for the first person would be created again for the second (records are kept per owner). So send who the item is for, and have the server refuse a request whose session is someone else, before `handleIdempotent`, with a 401 (the item keeps its key and waits):
+
+```ts
+// in send(): nothing leaves once someone else is signed in
+if (item.owner !== currentUser?.id) throw new Error("signed in as someone else");
+// and in the fetch headers, so the server can check it against the session
+"X-Item-Owner": encodeURIComponent(item.owner ?? ""),
+```
+
+The header is only compared with the session, never trusted as the owner. A token chosen by `item.owner` (each request signed in as the person who wrote it) needs neither check.
+
 ## Background sending, honestly
 
 Only Chromium browsers implement Background Sync. Safari (including every browser on iOS) and Firefox do not. `requestBackgroundSync()` returns `"background"` only after a registration actually succeeded, and `"open_app"` otherwise. Show the person which one they got when they press Send. For urgent messages on `"open_app"` devices, offer another route, such as SMS.

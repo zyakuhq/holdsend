@@ -6,6 +6,7 @@ HoldSend is not 1.0 yet, and its README will not say "ready for production" unti
 
 - [ ] **Every endpoint that creates something uses `handleIdempotent` with `requireKey: true`.** Without it, a request with no `Idempotency-Key` runs with no protection. ([server README](../packages/server/README.md#what-exactly-once-depends-on))
 - [ ] **The owner comes from the authenticated session**, never from the request body or a header the client sets.
+- [ ] **A request for someone else's item is refused with 401**, when people can switch accounts on one device and the server knows them by a session cookie. The client says who the item is for, and the server compares that with the session. ([web README](../packages/web/README.md#use-it))
 - [ ] **Records live as long as a client may retry.** Leave `completedTtlMs` unset unless your clients are certain to give up sooner. A phone can stay offline for weeks.
 - [ ] **`purgeExpired()` runs on a schedule** (every hour or so), and **`forgetOwner(userId)` runs when an account is erased**.
 - [ ] **The stored result is small**, usually `{ id }`. It is replayed for as long as the record lives, so keep personal content out of it.
