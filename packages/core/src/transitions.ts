@@ -88,7 +88,7 @@ export function statusOf(item: OutboxItem, now: number, policy: Policy = DEFAULT
   if (item.state === "stuck") return "stuck";
   if (isClaimLive(item, now, policy)) return "sending";
   // No automatic attempts left: a dead claim, or an item left waiting by a
-  // sender with a higher maxAttempts. It will never be picked up again.
+  // sender with a higher maxAttempts. No sender with this policy will pick it up.
   if (item.attempts >= policy.maxAttempts) return "stuck";
   // Tried before without an answer: it may be on the server, so it is
   // finished with its same key, never silently dropped.

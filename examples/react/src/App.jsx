@@ -118,7 +118,7 @@ export function App({ outbox, owner, durable }) {
     onReport: (report) => {
       if (report === "skipped") return;
       if (report.sent > 0) void refreshPublished();
-      if (report.retry > 0 || report.busy > 0 || report.nextCheckInMs !== undefined) void registerBackgroundSync();
+      if (report.retry > 0 || report.busy > 0 || report.nextCheckInMs !== undefined || report.deferredOffline) void registerBackgroundSync();
     },
   });
 

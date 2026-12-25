@@ -49,7 +49,7 @@ async function publish(text: string) {
 }
 ```
 
-**When the signed-in person can change while the page is open.** A flush for one owner takes only that owner's items, but a flush already running does not notice a sign-out, and stopping the flusher does not stop it. If your server knows the person by a session cookie, the rest of that flush would go out as the next person, and an item that had already reached the server for the first person would be created again for the second (records are kept per owner). So send who the item is for, and have the server refuse a request whose session is someone else, before `handleIdempotent`, with a 401 (the item keeps its key and waits):
+**When the signed-in person can change while the page is open.** A flush for one owner takes only that owner's items, but a flush already running does not notice a sign-out, and stopping the flusher does not stop it. If your server knows the person by a session cookie, the rest of that flush would go out as the next person, and an item that had already reached the server for the first person would be created again for the second (records are kept per owner). So send who the item is for, and have the server refuse a request whose session is someone else, before `handleIdempotent`, with a 401. The item keeps its key and is tried again; after `maxAttempts` such answers (5 by default, within about a minute) it is stuck until the person presses Try again:
 
 ```ts
 // in send(): nothing leaves once someone else is signed in
@@ -58,7 +58,7 @@ if (item.owner !== currentUser?.id) throw new Error("signed in as someone else")
 "X-Item-Owner": encodeURIComponent(item.owner ?? ""),
 ```
 
-The header is only compared with the session, never trusted as the owner. A token chosen by `item.owner` (each request signed in as the person who wrote it) needs neither check.
+On the server, decode the header (`decodeURIComponent`) and compare it with the session; it is never trusted as the owner. Decide what to do with older clients that do not send it. In a service worker, read the signed-in owner you stored at sign-in instead of `currentUser`. A token chosen by `item.owner` (each request signed in as the person who wrote it) needs neither check.
 
 ## Background sending, honestly
 

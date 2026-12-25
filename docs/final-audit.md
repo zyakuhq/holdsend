@@ -59,7 +59,7 @@ These are the places past reviews found bugs, or where the reasoning is subtle.
 ```sh
 npm ci
 npm run check            # lint, build, types, tests, size, API record, packages, PII, secrets, commits
-npm run test:soak -- --testTimeout=600000   # never-twice suite, 3000 histories (1000 for the slow-store case)
+npm run test:soak   # never-twice suite, 3000 histories (1000 for the slow-store case)
 npm run e2e              # browser tests of the three examples (needs Chromium)
 HOLDSEND_PG_URL=postgres://... npx vitest run --no-file-parallelism \
   packages/server/test/real-postgres.test.ts \
@@ -69,7 +69,7 @@ HOLDSEND_PG_URL=postgres://... npx vitest run --no-file-parallelism \
   test/contracts-real-postgres.test.ts
 ```
 
-The real Postgres tests need an empty database the tests may write to. CI runs them on Postgres 16 in the `postgres` job. The soak run needs the longer timeout: the default of 30 seconds is too short for the slow-store case. The Android background task runs only in the Android emulator workflow (`.github/workflows/android.yml`).
+The real Postgres tests need an empty database the tests may write to. CI runs them on Postgres 16 in the `postgres` job. The Android background task runs only in the Android emulator workflow (`.github/workflows/android.yml`).
 
 A reviewer who finds a bug writes a test that fails on the code as it is. The fix lands with that test.
 

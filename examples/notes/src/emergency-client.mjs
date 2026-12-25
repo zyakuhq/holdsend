@@ -278,7 +278,7 @@ const flusher = startAutoFlush(outbox, {
     void render();
     if (report === "skipped") return;
     if (report.sent > 0) void renderReceived();
-    if (report.retry > 0 || report.busy > 0 || report.nextCheckInMs !== undefined) void registerBackgroundSync();
+    if (report.retry > 0 || report.busy > 0 || report.nextCheckInMs !== undefined || report.deferredOffline) void registerBackgroundSync();
   },
 });
 outbox.subscribe(() => void render());

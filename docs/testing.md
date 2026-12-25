@@ -9,16 +9,18 @@ HoldSend makes two promises: nothing written is ever lost, and nothing is ever p
 - people writing, cancelling, and up to three senders flushing alone or at the same time (double taps, several tabs);
 - requests lost on the way, answers lost after the server did the work, requests delivered twice, server errors, writes failing mid-transaction;
 - an app killed in the middle of a send, leaving its claim behind;
+- requests and answers that arrive late, after another sender took the item over, and a server so slow that it loses its own claim or has it purged;
+- people pressing Try again, Send and Discard at any point;
 - device clocks ahead of or behind the server, and time passing;
 - storage that answers at once, and storage that pauses at every call so senders interleave.
 
-After each history the network becomes reliable, dead claims expire, people press "Try again" on anything stuck, and the outbox is flushed until empty. Then it checks that every item that was not cancelled exists on the server exactly once, that cancelled items exist zero times, that nothing exists that no one wrote, and that each stored written time is the time it was written (or arrival, when the device clock ran ahead) and never after arrival.
+After each history the network becomes reliable, dead claims expire, people press "Try again" on anything stuck, and the outbox is flushed until empty. Then it checks that every item that was not cancelled exists on the server exactly once, that items cancelled or discarded before they left the device exist zero times, that items discarded with "may exist" exist at most once, that nothing exists that no one wrote, and that each stored written time is the time it was written (or arrival, when the device clock ran ahead) and never after arrival.
 
 Run it with more cases:
 
 ```sh
 npm run test:soak          # 3000 histories per property
-HOLDSEND_RUNS=20000 npx vitest run never-twice
+HOLDSEND_RUNS=20000 npx vitest run never-twice --testTimeout=3600000
 ```
 
 ## The suite is checked against broken code
@@ -31,6 +33,8 @@ A test that passes against broken code proves nothing. Each of these deliberate 
 | The server forgets completed keys | never-twice suite (an item created twice) |
 | Cancel allowed after an attempt started | never-twice suite (a cancelled item created) |
 | Completion not guarded by the claim token (Postgres) | store contract suite |
+| Completion not guarded by the claim token (memory) | never-twice suite (an item created twice) |
+| Discard says `discarded` for an item that may be on the server | never-twice suite (a discarded item created) |
 | IndexedDB read and write in separate transactions | web concurrency test |
 | React Native stores not sharing one update chain | React Native concurrency test |
 | Items queued after a live attempt can be cancelled | never-twice suite (a cancelled item created) |

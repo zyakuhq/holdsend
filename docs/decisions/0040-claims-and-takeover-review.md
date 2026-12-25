@@ -23,12 +23,13 @@ With the same person signed in throughout, no order of events loses or doubles a
 
 ## Choices
 
-- **A pass that ends with `deferredOffline` sets no `nextCheckInMs`.** Otherwise it would now say 0, and an app's own scheduler that follows it would spin while offline. The built-in scheduler looks at `deferredOffline` first either way.
+- **A pass that ends with `deferredOffline` sets no `nextCheckInMs`.** Otherwise it would now say 0, and an app's own scheduler that follows it would spin while offline. The built-in scheduler looks at `deferredOffline` first either way. A second review found that the examples registered a background sync on `nextCheckInMs` without reading `deferredOffline`; they now read both.
 - **Finding 2 is not fixed in the library.** Only the app knows who is signed in, and only the server can check it without a race: a check in `send()` still leaves the moment between the check and the request.
 - **The never-twice suite now has late requests, late answers, a server slow enough to lose its claim, purging, and Try again, Send and Discard at any point.** It fails when the claim check at completion is removed, and when `discard()` says `discarded` for an item that may exist; before, it passed with either.
 
 ## Limits
 
+- A 401 for an item of someone else uses up attempts, so a tab that still thinks the first person is signed in can bring the item to `stuck`. It keeps its key, and Try again sends it.
 - In a flush with several passes, one pass may report an item that the next pass then sends. The result is one more look that finds nothing, or one more background sync.
 - The suite still has no failing saves, claim renewal, senders with different policies, clocks set back halfway or key conflicts. The reviewer's own generator covered all of these but renewal and key conflicts over 20,000 histories and found nothing; it is not in the repository.
 - Core: 5,477 bytes, budget unchanged at 5,480.

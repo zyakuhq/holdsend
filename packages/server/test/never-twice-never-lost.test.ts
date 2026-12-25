@@ -178,6 +178,8 @@ async function runHistory(steps: Step[], fates: Fate[], makeStore: () => Store<P
   const written: { key: string; text: string; writtenAt: number }[] = [];
   /** Cancelled or discarded as never sent: must not exist on the server. */
   const cancelled = new Set<string>();
+  /** Live attempts, which no flush waits for. */
+  const live: Promise<unknown>[] = [];
   /** Discarded with "may exist": at most one copy. */
   const mayExist = new Set<string>();
   /** Flushes still waiting for something the network held back, per sender. */
@@ -229,7 +231,13 @@ async function runHistory(steps: Step[], fates: Fate[], makeStore: () => Store<P
         const key = `live-${written.length}-${Math.random().toString(36).slice(2, 10)}`;
         const fakeItem = { key, kind: "post.create", payload: { text: step.text }, writtenAt: clock, state: "waiting" as const, attempts: 0, touched: false };
         // The live attempt meets the network like any other request (it may be created, lost, or both).
-        await Promise.race([send(99, fakeItem, { headers: { "Idempotency-Key": key, "Written-At": new Date(clock).toISOString() } }).catch(() => undefined), new Promise((r) => setTimeout(r, 5))]);
+        // One whose app was killed never ends, so do not wait for it at the end.
+        let killed = false;
+        onCrash.set(99, () => (killed = true));
+        const attempt = send(99, fakeItem, { headers: { "Idempotency-Key": key, "Written-At": new Date(clock).toISOString() } }).catch(() => undefined);
+        await Promise.race([attempt, new Promise((r) => setTimeout(r, 5))]);
+        onCrash.delete(99);
+        if (!killed) live.push(attempt);
         const item = await senders[0]!.add("post.create", { text: step.text }, { owner: "person-a", key, writtenAt: clock });
         written.push({ key: item.key, text: step.text, writtenAt: item.writtenAt });
         break;
@@ -289,6 +297,7 @@ async function runHistory(steps: Step[], fates: Fate[], makeStore: () => Store<P
   }
   // Whatever is still held back arrives after everything was settled.
   while (heldBack.length > 0) await lateArrives();
+  await Promise.all(live);
 
   // ---- invariants -------------------------------------------------------------
   expect(await final.list()).toEqual([]);
