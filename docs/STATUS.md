@@ -2,7 +2,7 @@
 
 The project's working memory. Every work session reads this first and updates it last.
 
-Last updated: 2026-12-25 (claims and takeover reviewed, #157)
+Last updated: 2026-12-25 (release 0.3.0 started)
 
 ## Done
 
@@ -103,7 +103,7 @@ Last updated: 2026-12-25 (claims and takeover reviewed, #157)
 The four gates to 1.0 are in [production.md](production.md#what-10-needs-before-the-readme-changes). In order:
 
 1. Real phones for the SMS links (the emulator job for the background task is done, decision 0016): the [SMS link check](tools/sms-check.html) page is on the docs site (2026-11-15); the project lead runs it on an iPhone and an Android phone and pastes the result.
-2. Release 0.3.0 (project lead's approvals in GitHub and npm), then the final audit by reviewers who did not write the code (brief ready: [final-audit.md](final-audit.md)), then 1.0.0 after the project lead's go-ahead and two approvals.
+2. Release 0.3.0 (tag pushed 2026-12-25; the project lead's approvals in GitHub and npm are left), then the final audit by reviewers who did not write the code (brief ready: [final-audit.md](final-audit.md)), then 1.0.0 after the project lead's go-ahead and two approvals.
 3. At least one app outside this repository on a release (Show HN, after the project lead's yes, is the way to find one).
 
 ## After that
@@ -130,8 +130,7 @@ The four gates to 1.0 are in [production.md](production.md#what-10-needs-before-
 - Commit `d3bf28d` (merge of #68, 2026-11-15) shows a company email address as author in the public history. CI no longer fails on it (decision 0017), but only a rewrite of `main` removes it, as on 2026-10-25. A rewrite breaks open pull requests and forks (including #71). Your call; if you rewrite, delete its line from `scripts/commit-email-exceptions.txt`. To avoid a repeat, merge by fast-forward, or check that the account's commit email is the noreply address before using the merge button (the merge of #78 already did).
 - Outside pull request [#71](https://github.com/zyakuhq/holdsend/pull/71) (2026-11-16): moves Postgres schema setup out of the notes example's startup into a migration script with a lock timeout, and changes the server README and two doc comments to match. Read on 2026-11-17: the idea is sound and worth taking. Before it can merge: it is based on history from before `main` was rewritten, so as it stands it would undo about twenty files (including the Android job); it needs a rebase onto current `main`. Its README section sits after the licence heading. Its CI has not run (first-time contributor runs wait for a maintainer's approval in Actions). Since #84 (2026-11-20) the library half of issue #54 is fixed in `postgresSchema()` itself, so #71 now only needs to move the example's setup into a migration. No comment was posted; the project lead decides whether to answer the contributor.
 - Outside pull request [#81](https://github.com/zyakuhq/holdsend/pull/81): its fix landed in our smaller form on 2026-11-19 (see Done), credited in the CHANGELOG and decision 0018. The pull request is still open; the project lead decides whether to close it with a thank-you. No comment was posted.
-- Release 0.3.0, state on 2026-12-25: the newest version bump is [#156](https://github.com/zyakuhq/holdsend/pull/156) (it replaces #152 and #154, which can be closed). It is based on `main` before #157, so it needs a rebase, and its changelog heading must take in the new entry. No go-ahead from the project lead was found in the repository or the mailbox; nothing was merged, tagged or published. Older notes, 2026-12-23: the version bump is written and was green in [#152](https://github.com/zyakuhq/holdsend/pull/152) (2026-12-22), with a fix to the Release workflow (full history in the checkout). That pull request says the project lead gave the go-ahead on 2026-12-22; a scheduled run found no record of it outside the pull request, so it did not merge the bump or push a tag. #152 is based on `main` before #153, so it needs a rebase (look for a newer release pull request first). A dry run of the Release workflow from 2026-12-22 waits for approval in the `npm-release` environment; it publishes nothing. To release: merge the bump, push the tag `v0.3.0`, approve in GitHub, then approve each package on npmjs.com, core first.
-- Release 0.3.0: the work planned for 0.3 is in `main` (drafts, Android background task on an emulator, low-end notes), plus the 2026-11-27 Postgres fix for string JSON values, which is a reason not to wait long, and the drafts API settled on 2026-11-30 (decision 0025), which should not wait for the audit either. Version bump in one pull request once the project lead says go (the release notes summary is already at the top of the changelog's unreleased section; replace "Planned as 0.3.0." when moving it under the version), then tag and the two approvals.
+- Release 0.3.0 (2026-12-25): the project lead gave the go-ahead in the session of 2026-12-25. The version bump is merged and the tag `v0.3.0` pushed by the same session. Two approvals are left, and only the project lead can give them: the publish job in the `npm-release` environment on GitHub, then each package on npmjs.com, `@holdsend/core` first. Then run step 6 of [releasing.md](releasing.md) and start the final audit at the tag. #152, #154 and #156 are replaced by this bump.
 
 ## Notes for maintainers
 
