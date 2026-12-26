@@ -416,17 +416,16 @@ export const idempotencyContractChecks: IdempotencyContractCheck[] = [
         const id = { ...rec, key: `key-race-${i}` };
         const token = await s.claimed("h1", T0, id);
         s.clock.now = T0 + STALE + MIN;
-        const complete = () => s.complete(token, `n${i}`, undefined, id);
-        const purge = () => s.store.purgeExpired(T0 + STALE + MIN);
-        const both = i % 2 === 0 ? [purge(), complete()] : [complete(), purge()];
-        const [first, second] = await Promise.allSettled(both);
-        const [purged, completed] = i % 2 === 0 ? [first!, second!] : [second!, first!];
-        if (purged.status === "rejected") fail(`a purge while a request completes threw ${String(purged.reason)}`);
-        if (completed.status === "rejected") await expectClaimLost(Promise.reject(completed.reason as Error), "completing a claim that a purge removed");
-        else expected.push(`n${i}`);
-        same(await s.outcome("h1", T0 + STALE + MIN, id), completed.status === "fulfilled" ? "replay" : "claimed", `the key after a completion that ${completed.status === "fulfilled" ? "committed" : "lost its claim"} while a purge ran`);
+        const complete = () => s.complete(token, `n${i}`, undefined, id).then(() => true, () => false);
+        // A database may refuse either side for the clash (a deadlock, a
+        // serialization failure). What counts is what is left afterwards.
+        const purge = () => s.store.purgeExpired(T0 + STALE + MIN).catch(() => 0);
+        const committed = i % 2 === 0 ? (await Promise.all([purge(), complete()]))[1] : (await Promise.all([complete(), purge()]))[0];
+        if (committed) expected.push(`n${i}`);
+        const after = await s.outcome("h1", T0 + STALE + MIN, id);
+        same(after, committed ? "replay" : "claimed", `the key after a completion that ${committed ? "committed" : "failed"} while a purge ran`);
       }
-      same(await harness.rows(), expected.sort(), "app rows after the purges");
+      same([...(await harness.rows())].sort(), expected.sort(), "app rows after the purges");
     },
   },
   {

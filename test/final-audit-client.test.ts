@@ -54,6 +54,17 @@ describe("durability checks that overlap, on storage that works", () => {
   });
 });
 
+it("KeyValueStore removes its test value when reading it back fails", async () => {
+  const data = new Map<string, string>();
+  const store = new KeyValueStore({
+    getItem: async () => Promise.reject(new Error("synthetic read failure")),
+    setItem: async (k, v) => void data.set(k, v),
+    removeItem: async (k) => void data.delete(k),
+  });
+  expect(await store.isDurable()).toBe(false);
+  expect(data.size).toBe(0);
+});
+
 describe("fromMmkv", () => {
   const base = (data: Map<string, string>) => ({ getString: (k: string) => data.get(k), set: (k: string, v: string) => void data.set(k, v) });
   it.each(["remove", "delete"])("removes with an instance that has %s()", async (method) => {
@@ -77,6 +88,19 @@ describe("settings and values that stopped delivery", () => {
     expect(await outbox.flush()).toMatchObject({ sent: 1, retry: 0 });
   });
 
+  it("a claimRenewMs longer than a timer holds does not renew without pause", async () => {
+    const store = new MemoryStore<string>();
+    const update = vi.spyOn(store, "update");
+    const outbox = new Outbox<string>({
+      store,
+      policy: { claimRenewMs: 30 * DAY, staleClaimMs: 90 * DAY },
+      send: () => new Promise<AttemptOutcome>((resolve) => setTimeout(() => resolve({ type: "sent" }), 50)),
+    });
+    await outbox.add("k", "x");
+    await outbox.flush();
+    expect(update.mock.calls.length).toBeLessThan(8);
+  });
+
   it("a headerOptions that throws for one item is that item's failed attempt, not the flush's", async () => {
     const send = vi.fn(async () => ({ type: "sent" }) as const);
     const outbox = new Outbox<string>({
@@ -98,7 +122,7 @@ describe("settings and values that stopped delivery", () => {
 
   it("a written time no Date can hold is refused by add()", async () => {
     const outbox = new Outbox<string>({ store: new MemoryStore(), send: async () => ({ type: "sent" }) });
-    for (const writtenAt of [Date.now() * 1e6, 864e13 + 1, Infinity, NaN, 0, -1]) await expect(outbox.add("k", "x", { writtenAt }), String(writtenAt)).rejects.toThrow(TypeError);
+    for (const writtenAt of [Date.now() * 1e6, 864e13 + 1, Infinity, NaN, 0, -1, String(Date.now()) as unknown as number, new Date() as unknown as number]) await expect(outbox.add("k", "x", { writtenAt }), String(writtenAt)).rejects.toThrow(TypeError);
     await expect(outbox.add("k", "x", { writtenAt: 864e13 })).resolves.toMatchObject({ writtenAt: 864e13 });
   });
 });

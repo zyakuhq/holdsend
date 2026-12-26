@@ -39,8 +39,19 @@ describe("store lifetimes", () => {
       { completedTtlMs: NaN },
       { completedTtlMs: -1 },
       { completedTtlMs: Number.MAX_SAFE_INTEGER },
+      { staleClaimMs: "300000" as unknown as number },
+      { completedTtlMs: "" as unknown as number },
     ])("%o is refused when the store is made, not on a request", (options) => {
       expect(() => make(options)).toThrow(RangeError);
+    });
+    it("null means the default, for callers without types", async () => {
+      const store = make({ staleClaimMs: null, completedTtlMs: null } as unknown as { staleClaimMs?: number });
+      const id = { owner: "o", operation: "post.create", key: "null-opts-01", requestHash: "h" };
+      const now = Date.now();
+      expect((await store.claim({ ...id, now })).type).toBe("claimed");
+      expect((await store.claim({ ...id, now: now + 1000 })).type).toBe("in_progress");
+      await send(store, "null-opts-02", { status: 201, body: 1 });
+      expect(await store.purgeExpired(now + 1000)).toBe(0);
     });
     it("a lifetime of 100 years works", async () => {
       const store = make({ completedTtlMs: 100 * 365 * 86_400_000, staleClaimMs: 100 * 365 * 86_400_000 });

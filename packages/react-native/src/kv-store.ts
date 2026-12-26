@@ -217,11 +217,11 @@ export class KeyValueStore<P = unknown> implements Store<P> {
     const probe = `${this.key}:probe:${token}`;
     try {
       await this.backend.setItem(probe, token);
-      const back = await this.backend.getItem(probe);
-      await this.backend.removeItem(probe).catch(() => undefined);
-      return back === token;
+      return (await this.backend.getItem(probe)) === token;
     } catch {
       return false;
+    } finally {
+      await this.backend.removeItem(probe).catch(() => undefined);
     }
   }
 }

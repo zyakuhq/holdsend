@@ -8,6 +8,7 @@ Nothing must change in ordinary use. Check these:
 
 - **Store lifetimes (`@holdsend/server`).** Both stores throw a `RangeError` when they are made with a `staleClaimMs` or `completedTtlMs` that is negative, `NaN` or over 100 years. `completedTtlMs: Infinity` means for ever.
 - **`outbox.add()` (`@holdsend/core`) throws a `TypeError` for a `writtenAt` no date can hold**, for example nanoseconds given by mistake.
+- **`MmkvLike` (`@holdsend/react-native`)**: `delete` is optional and `remove` is new, so code of yours that calls `delete` through this type needs a check. Passing an MMKV instance to `fromMmkv` needs no change.
 - **Your own `Store`, `IdempotencyStore` or `DraftLog`.** Copy the contract checks again and run them: the older ones passed stores that can lose or double an item. The idempotency harness now needs `concurrentTransactions`.
 
 ## 0.2 to 0.3

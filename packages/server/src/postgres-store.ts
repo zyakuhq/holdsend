@@ -330,18 +330,20 @@ export class PostgresIdempotencyStore implements IdempotencyStore<Queryable> {
     const staleBefore = new Date(now - this.staleClaimMs);
     // Either way: a claim stamped while a clock was ahead is cleared too.
     const staleAfter = new Date(now + this.staleClaimMs);
-    const deleted = await this.db.query(
-      `DELETE FROM ${this.t}
-        WHERE (expires_at IS NOT NULL AND expires_at <= $1)
-           OR (state = 'in_progress' AND (claimed_at < $2 OR claimed_at > $3))
-        RETURNING 1`,
-      [at, staleBefore, staleAfter],
+    const deleted = await retrySerialization(() =>
+      this.db.query(
+        `DELETE FROM ${this.t}
+          WHERE (expires_at IS NOT NULL AND expires_at <= $1)
+             OR (state = 'in_progress' AND (claimed_at < $2 OR claimed_at > $3))
+          RETURNING 1`,
+        [at, staleBefore, staleAfter],
+      ),
     );
     return touched(deleted);
   }
 
   async forgetOwner(owner: string): Promise<number> {
-    const deleted = await this.db.query(`DELETE FROM ${this.t} WHERE owner = $1 RETURNING 1`, [owner]);
+    const deleted = await retrySerialization(() => this.db.query(`DELETE FROM ${this.t} WHERE owner = $1 RETURNING 1`, [owner]));
     return touched(deleted);
   }
 }

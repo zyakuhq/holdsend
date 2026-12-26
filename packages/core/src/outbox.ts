@@ -136,6 +136,9 @@ function emptyReport(): FlushReport {
   return { sent: 0, retry: 0, busy: 0, stuck: 0 };
 }
 
+/** The longest wait a timer holds; a longer one would fire at once. */
+const MAX_TIMER_MS = 2 ** 31 - 1;
+
 export class Outbox<P = unknown> {
   readonly policy: Readonly<Policy>;
   private readonly store: Store<P>;
@@ -166,7 +169,7 @@ export class Outbox<P = unknown> {
     }
     const writtenAt = options.writtenAt ?? this.now();
     // 864e13 is the last moment a Date can hold; later ones have no header.
-    if (!(writtenAt > 0 && writtenAt <= 864e13)) throw new TypeError("writtenAt must be a positive epoch time in ms");
+    if (!Number.isFinite(writtenAt) || writtenAt <= 0 || writtenAt > 864e13) throw new TypeError("writtenAt must be a positive epoch time in ms");
     assertPlainJson(payload);
     const item: OutboxItem<P> = {
       key: options.key ?? this.makeKey(),
@@ -398,12 +401,11 @@ export class Outbox<P = unknown> {
     if (this.policy.claimRenewMs > 0) {
       renew = timers.setInterval(() => {
         void this.store.update((items) => renewClaim(items, item.key, token, this.now())).catch(() => undefined);
-      }, this.policy.claimRenewMs);
+      }, Math.min(this.policy.claimRenewMs, MAX_TIMER_MS));
     }
     // Each attempt abandoned in a row doubles the next timeout (up to 16x),
-    // so a large upload on a slow link gets the time it needs. Timers hold at
-    // most 2^31 - 1 ms; a longer one would fire at once.
-    const timeoutMs = Math.min(this.policy.attemptTimeoutMs * 2 ** Math.min(item.timeouts ?? 0, 4), 2 ** 31 - 1);
+    // so a large upload on a slow link gets the time it needs.
+    const timeoutMs = Math.min(this.policy.attemptTimeoutMs * 2 ** Math.min(item.timeouts ?? 0, 4), MAX_TIMER_MS);
     let timeout: unknown = null;
     const abandoned = new Promise<AttemptOutcome>((resolve) => {
       timeout = timers.setTimeout(() => {
