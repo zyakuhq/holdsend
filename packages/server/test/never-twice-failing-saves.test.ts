@@ -158,7 +158,9 @@ async function history(seed: number): Promise<void> {
     else if (what < 0.67) { s.dead = true; senders[senders.indexOf(s)] = makeSender(senders.indexOf(s)); hit("killed"); }
     else if (what < 0.7) { skew += r.pick([-H, -3 * MIN, 3 * MIN, H]); hit("clock changed"); }
     else if (what < 0.86) {
-      const item = r.pick([undefined, ...peek().filter((i) => i.state !== "sent")]);
+      // A refused key is what a person is most likely to look at; without this a yes to a new key is rare.
+      const refused = peek().filter((i) => i.stuckReason === "key_conflict");
+      const item = refused.length > 0 && r.chance(0.4) ? r.pick(refused) : r.pick([undefined, ...peek().filter((i) => i.state !== "sent")]);
       if (item) {
         const id = item.payload.text;
         const button = r.pick(["cancel", "discard", "retry", "approve", "retry", "approve"] as const);
@@ -185,6 +187,7 @@ async function history(seed: number): Promise<void> {
             if (res.ok) {
               hit(`${button} ok${res.newKey ? " new key" : ""}`);
               expect(res.newKey, "a new key only with a yes").toBe(res.newKey && allowNewKey);
+              if (res.newKey) hit("new key after a yes");
               if (res.newKey && !conflicted) yes.set(id, (yes.get(id) ?? 0) + 1);
               if (!res.newKey) expect(res.key).toBe(item.key);
             } else hit(`${button} ${res.reason}`);
@@ -245,5 +248,7 @@ it("holds with failing saves, renewal, mixed policies and key conflicts", async 
 // The histories must reach the cases this file exists for, or passing says nothing.
 afterAll(() => {
   if (process.env.HOLDSEND_SEED || RUNS < 100) return;
-  for (const k of ["save failed, not kept", "save failed, but kept", "killed", "clock changed", "sent", "retry ok new key"]) expect(stats[k] ?? 0, k).toBeGreaterThan(0);
+  for (const k of ["save failed, not kept", "save failed, but kept", "killed", "clock changed", "sent"]) expect(stats[k] ?? 0, k).toBeGreaterThan(0);
+  // About two in a hundred histories, so only the soak run can count on it.
+  if (RUNS >= 3000) expect(stats["new key after a yes"] ?? 0, "new key after a yes").toBeGreaterThan(0);
 });
