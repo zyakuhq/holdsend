@@ -161,12 +161,16 @@ export interface Policy {
    * this, a request that hangs forever would hold its item, and every later
    * flush, forever. Each abandoned attempt doubles the next one's timeout (up
    * to 16 times this), so a large upload on a slow link gets the time it
-   * needs instead of restarting from zero forever. Default 2 minutes.
+   * needs instead of restarting from zero forever. Never waits longer than
+   * about 24.8 days, the most a timer holds. Default 2 minutes.
    */
   attemptTimeoutMs: number;
   /**
    * Waits between failed attempts of one item, in order; the last repeats.
-   * Applies however often flush() is called. Default 1s, 5s, 15s, 30s, 1m,
+   * Applies however often flush() is called. Use the same waits in every
+   * sender (page, service worker, background task): a sender takes a wait
+   * longer than its own longest for a clock that was set back, and tries at
+   * once, with the same key. Default 1s, 5s, 15s, 30s, 1m,
    * 2m, 5m.
    */
   retryDelaysMs: readonly number[];

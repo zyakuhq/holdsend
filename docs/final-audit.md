@@ -66,6 +66,7 @@ HOLDSEND_PG_URL=postgres://... npx vitest run --no-file-parallelism \
   packages/server/test/drafts-real-postgres.test.ts \
   packages/server/test/schema-locks-real-postgres.test.ts \
   packages/server/test/transaction-real-postgres.test.ts \
+  packages/server/test/final-audit-2026-12-26.test.ts \
   test/contracts-real-postgres.test.ts
 ```
 

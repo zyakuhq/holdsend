@@ -61,6 +61,7 @@ function postgresHarness(): IdempotencyStoreHarness {
     async rows() {
       return (await pglite.query<{ id: string }>("SELECT id FROM contract_rows ORDER BY id")).rows.map((r) => r.id);
     },
+    concurrentTransactions: false, // PGlite has one connection. The memory store runs that check.
   };
 }
 
@@ -103,7 +104,14 @@ type Flaw =
   | "keeps the caller's result object"
   | "expires completed records after 30 days by default"
   | "purges fresh claims"
-  | "keeps tombstones when forgetting an owner";
+  | "keeps tombstones when forgetting an owner"
+  | "compares ids without case"
+  | "compares ids without accents"
+  | "trims trailing spaces from ids"
+  | "keeps 64 characters of an id"
+  | "compares resource ids without case"
+  | "purges by key what was stale a moment ago"
+  | "replays a falsy body as null";
 
 interface Rec {
   owner: string;
@@ -139,7 +147,17 @@ class FlawedStore implements IdempotencyStore<Tx> {
     return this.flaw === f;
   }
 
-  private id(r: RecordId) {
+  /** What a loose collation or a narrow column does to an id. */
+  private seen(text: string) {
+    if (this.has("compares ids without case")) return text.toLowerCase();
+    if (this.has("compares ids without accents")) return text.normalize("NFD").replace(/\p{M}/gu, "");
+    if (this.has("trims trailing spaces from ids")) return text.trimEnd();
+    if (this.has("keeps 64 characters of an id")) return text.slice(0, 64);
+    return text;
+  }
+
+  private id(given: RecordId) {
+    const r = { owner: this.seen(given.owner), operation: this.seen(given.operation), key: this.seen(given.key) };
     if (this.has("joins key parts with a colon")) return `${r.owner}:${r.operation}:${r.key}`;
     return JSON.stringify([this.has("ignores the owner in keys") ? "" : r.owner, r.operation, r.key]);
   }
@@ -170,6 +188,7 @@ class FlawedStore implements IdempotencyStore<Tx> {
           // Not JSON: kept as text, as the old Postgres store did.
         }
       }
+      if (this.has("replays a falsy body as null")) result.body ||= null;
       return { type: "replay", result };
     }
     if (r.hash !== input.requestHash && !this.has("lets another request share a claim in progress")) return { type: "conflict" };
@@ -237,7 +256,7 @@ class FlawedStore implements IdempotencyStore<Tx> {
         (r) =>
           (r.owner === owner || this.has("tombstones every owner's records")) &&
           (r.operation === operation || this.has("tombstones every operation's records")) &&
-          r.ref === resourceRef &&
+          (r.ref === resourceRef || (this.has("compares resource ids without case") && r.ref?.toLowerCase() === resourceRef.toLowerCase())) &&
           r.state === "completed",
       );
     const count = matches().length;
@@ -256,6 +275,12 @@ class FlawedStore implements IdempotencyStore<Tx> {
 
   async purgeExpired(now: number = this.clock.now): Promise<number> {
     let n = 0;
+    if (this.has("purges by key what was stale a moment ago")) {
+      const keys = [...this.records].filter(([, r]) => (r.state === "in_progress" && now - r.claimedAt > this.staleMs) || (r.expiresAt !== undefined && r.expiresAt <= now));
+      await tick();
+      for (const [k] of keys) if (this.records.delete(k)) n += 1;
+      return n;
+    }
     for (const [k, r] of this.records) {
       const old = now - r.claimedAt > this.staleMs;
       const stale = (r.state === "in_progress" && (old || this.has("purges fresh claims"))) || (r.state === "gone" && old && this.has("purges tombstones"));
@@ -301,6 +326,7 @@ const TOKEN_CHECK = "only the claim's own token can complete it, and only once";
 const ATOMIC_CHECK = "a completion and the app's row commit together or not at all";
 const GONE_CHECK = "a deleted resource's key answers gone, and only that owner's";
 const SCOPE_CHECK = "keys are scoped by owner and operation";
+const LOOKALIKE_CHECK = "ids that differ only in case, accents, a trailing space or after 64 characters are different";
 const PURGE_CHECK = "purging removes stale unfinished claims and nothing else";
 
 /** For each flaw: the check that must fail, and words from the failure it must fail with. */
@@ -335,6 +361,13 @@ const caughtBy: Record<Flaw, [check: string, failure: string]> = {
     "forgetting an owner removes all of their records and nobody else's",
     "records removed for one owner",
   ],
+  "compares ids without case": [LOOKALIKE_CHECK, 'the first claim of ("Person-A"'],
+  "compares ids without accents": [LOOKALIKE_CHECK, 'the first claim of ("pérson-a"'],
+  "trims trailing spaces from ids": [LOOKALIKE_CHECK, 'the first claim of ("person-a "'],
+  "keeps 64 characters of an id": [LOOKALIKE_CHECK, "the first claim of"],
+  "compares resource ids without case": [LOOKALIKE_CHECK, "records tombstoned for the resource"],
+  "purges by key what was stale a moment ago": ["a purge never removes a record that completed meanwhile", "that committed while a purge ran"],
+  "replays a falsy body as null": ["a completed request is replayed with its result unchanged", "whose body was 0"],
 };
 
 describe("IdempotencyStore contract checks catch broken stores", () => {

@@ -46,7 +46,8 @@ interface KeyValueStoreOptions {
 interface MmkvLike {
     getString(key: string): string | undefined;
     set(key: string, value: string): void;
-    delete(key: string): void;
+    remove?(key: string): unknown;
+    delete?(key: string): unknown;
 }
 
 // NativeAutoFlushOptions

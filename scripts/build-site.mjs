@@ -94,6 +94,7 @@ export const PAGES = [
       ["0038 Docs that make promises, checked against the code", "docs/decisions/0038-docs-promises-review.md"],
       ["0039 A new key needs the person's yes", "docs/decisions/0039-a-new-key-needs-a-yes.md"],
       ["0040 Claims and takeover, reviewed", "docs/decisions/0040-claims-and-takeover-review.md"],
+      ["0041 What the final audit changed", "docs/decisions/0041-final-audit-fixes.md"],
     ],
   ],
   [
@@ -104,6 +105,7 @@ export const PAGES = [
       ["Source review of 0.1.0", "docs/audits/2026-10-27-source-review.md"],
       ["Phase 2 audit", "docs/audits/2026-10-30-phase2-audit.md"],
       ["Review before 0.3.0", "docs/audits/2026-11-21-pre-0.3-review.md"],
+      ["Final audit before 1.0", "docs/audits/2026-12-26-final-audit.md"],
     ],
   ],
   [

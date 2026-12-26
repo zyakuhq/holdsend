@@ -169,12 +169,21 @@ export class IndexedDbStore<P = unknown> implements Store<P> {
    */
   async isDurable(): Promise<boolean> {
     try {
+      // A key of its own: tabs that check at the same moment must not read each other's value.
       const token = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+      const probe = `probe:${token}`;
       const write = await this.begin(META, "readwrite");
-      write.objectStore(META).put(token, "probe");
+      write.objectStore(META).put(token, probe);
       await done(write);
       const readTx = await this.begin(META, "readonly");
-      const back = await promisify(readTx.objectStore(META).get("probe"));
+      const back = await promisify(readTx.objectStore(META).get(probe));
+      try {
+        const clean = await this.begin(META, "readwrite");
+        clean.objectStore(META).delete(probe);
+        await done(clean);
+      } catch {
+        /* a few bytes stay behind; the write itself worked */
+      }
       return back === token;
     } catch {
       return false;

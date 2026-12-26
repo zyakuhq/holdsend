@@ -2,6 +2,14 @@
 
 What to change in your code when you move to a new release. Releases before 1.0 may break the API in a minor version; every such break is listed here with the edit it needs. From 1.0 on, breaking changes need a major version ([decision 0012](decisions/0012-api-record.md)), except in parts the changelog marks as outside the promise (the draft helpers may be one, see [decision 0015](decisions/0015-drafts-and-the-1.0-promise.md)).
 
+## After 0.3.0 (unreleased)
+
+Nothing must change in ordinary use. Check these:
+
+- **Store lifetimes (`@holdsend/server`).** Both stores throw a `RangeError` when they are made with a `staleClaimMs` or `completedTtlMs` that is negative, `NaN` or over 100 years. `completedTtlMs: Infinity` means for ever.
+- **`outbox.add()` (`@holdsend/core`) throws a `TypeError` for a `writtenAt` no date can hold**, for example nanoseconds given by mistake.
+- **Your own `Store`, `IdempotencyStore` or `DraftLog`.** Copy the contract checks again and run them: the older ones passed stores that can lose or double an item. The idempotency harness now needs `concurrentTransactions`.
+
 ## 0.2 to 0.3
 
 ### Must change

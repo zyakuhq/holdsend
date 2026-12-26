@@ -152,6 +152,11 @@ export const draftLogContractChecks: DraftLogContractCheck[] = [
         same(got.payload, payload, `the payload ${JSON.stringify(payload)} as append returned it`);
       }
       const listed = await s.list();
+      // checkDraftUpdate allows 100 resolves; a head left out of the list would stay open.
+      const settles = update("u-many", { resolves: Array.from({ length: 100 }, (_, i) => `${i}-`.padEnd(128, "r")) });
+      const many = await s.append(settles);
+      same(many, stored(settles, checkRev(many.rev, "the update with 100 resolves")), "what append returned for an update with 100 resolves");
+      same((await s.list()).find((u) => u.id === "u-many"), many, "the update with 100 resolves, as listed");
       same(listed.slice(0, 3), [a, b, c], "the listed updates (the same as append returned)");
       same(listed.slice(3).map((u) => u.payload), ["just text", "42", "null", '"quoted"', 42, false, ["a", "b"], []], "payloads that are not objects, as listed");
       // checkDraftUpdate accepts 0 (the epoch); a log that treats it as absent drops the time shown to a person.

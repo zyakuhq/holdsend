@@ -158,8 +158,9 @@ export async function createNotesApp(options = {}) {
   app.post("/api/notes", async (req, res) => {
     const owner = res.locals.owner;
     const text = req.body?.text;
-    if (typeof text !== "string" || text.trim() === "" || text.length > MAX_NOTE) {
-      return res.status(400).json({ code: "invalid_note", message: `A note is 1 to ${MAX_NOTE} characters.` });
+    // Postgres text cannot hold a NUL. Refuse it here: a 500 would be retried for days.
+    if (typeof text !== "string" || text.trim() === "" || text.length > MAX_NOTE || text.includes("\0")) {
+      return res.status(400).json({ code: "invalid_note", message: `A note is 1 to ${MAX_NOTE} characters, with no NUL character.` });
     }
     const answer = await handleIdempotent({
       store,
@@ -221,8 +222,8 @@ export async function createNotesApp(options = {}) {
   app.post("/api/emergency-messages", async (req, res) => {
     const owner = res.locals.owner;
     const text = req.body?.text;
-    if (typeof text !== "string" || text.trim() === "" || text.length > MAX_EMERGENCY) {
-      return res.status(400).json({ code: "invalid_message", message: `A message is 1 to ${MAX_EMERGENCY} characters.` });
+    if (typeof text !== "string" || text.trim() === "" || text.length > MAX_EMERGENCY || text.includes("\0")) {
+      return res.status(400).json({ code: "invalid_message", message: `A message is 1 to ${MAX_EMERGENCY} characters, with no NUL character.` });
     }
     const answer = await handleIdempotent({
       store,

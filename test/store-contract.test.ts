@@ -126,6 +126,22 @@ class BoxStore implements Store<Payload> {
 type Opens = "shared" | "perOpen" | "fresh";
 
 const broken: Record<string, { store: (box: Box) => Store<Payload>; breaks: string; opens?: Opens }> = {
+  "one row per item, deleting rows only when the list got shorter": {
+    breaks: "an item whose key changes is still one item",
+    store: (box) =>
+      new (class extends BoxStore {
+        override async update<T>(fn: (items: OutboxItem<Payload>[]) => T): Promise<T> {
+          const before = JSON.parse(this.box.json) as OutboxItem<Payload>[];
+          const result = correctUpdate(this.box, fn);
+          const after = JSON.parse(this.box.json) as OutboxItem<Payload>[];
+          if (after.length >= before.length) {
+            const kept = new Set(after.map((i) => i.key));
+            this.box.json = JSON.stringify([...before.filter((i) => !kept.has(i.key)), ...after]);
+          }
+          return result;
+        }
+      })(box),
+  },
   "serialises updates only within one store object": {
     breaks: "concurrent updates from two stores over the same items never lose a write",
     opens: "perOpen",

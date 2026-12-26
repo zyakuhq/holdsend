@@ -21,11 +21,12 @@ export interface AsyncKeyValue {
   removeItem(key: string): Promise<void>;
 }
 
-/** The subset of react-native-mmkv's MMKV instance this store uses. */
+/** The subset of react-native-mmkv's MMKV instance this store uses. Version 4 has `remove`; earlier versions have `delete`. One of them must be there. */
 export interface MmkvLike {
   getString(key: string): string | undefined;
   set(key: string, value: string): void;
-  delete(key: string): void;
+  remove?(key: string): unknown;
+  delete?(key: string): unknown;
 }
 
 /** Thrown when the stored queue cannot be read as a queue. The stored value is left untouched. */
@@ -110,7 +111,11 @@ export function fromMmkv(mmkv: MmkvLike): AsyncKeyValue {
     adapter = {
       getItem: async (key) => mmkv.getString(key) ?? null,
       setItem: async (key, value) => mmkv.set(key, value),
-      removeItem: async (key) => mmkv.delete(key),
+      removeItem: async (key) => {
+        if (mmkv.remove) mmkv.remove(key);
+        else if (mmkv.delete) mmkv.delete(key);
+        else throw new TypeError("this MMKV instance has neither remove() nor delete()");
+      },
     };
     mmkvAdapters.set(mmkv, adapter);
   }
@@ -207,8 +212,9 @@ export class KeyValueStore<P = unknown> implements Store<P> {
 
   /** True when a write to the backend reads back. */
   async isDurable(): Promise<boolean> {
-    const probe = `${this.key}:probe`;
     const token = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+    // A key of its own: two checks at the same moment must not read each other's value.
+    const probe = `${this.key}:probe:${token}`;
     try {
       await this.backend.setItem(probe, token);
       const back = await this.backend.getItem(probe);

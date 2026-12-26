@@ -33,9 +33,10 @@ export interface IdempotencyStoreHarness<Tx = unknown> {
   /**
    * True when a second transaction can run and commit while the first is
    * still open. The check that a completion re-checks its claim at commit
-   * needs it; PGlite has one connection, so it cannot run there.
+   * needs it; PGlite has one connection, so it cannot run there. Required, so
+   * a copied harness says on purpose that it skips that check.
    */
-  concurrentTransactions?: boolean;
+  concurrentTransactions: boolean;
 }
 
 export interface IdempotencyContractCheck {
@@ -116,6 +117,12 @@ export const idempotencyContractChecks: IdempotencyContractCheck[] = [
       const bodyOnly = await setup(harness);
       await bodyOnly.complete(await bodyOnly.claimed("h1"), "n2", { status: 200, body: null });
       same(await bodyOnly.claim("h1"), { type: "replay", result: { status: 200, body: null } }, "a repeat of a request whose body was null");
+      // A body that is false, zero or empty is still that body.
+      for (const [i, body] of [0, false, "", [], {}].entries()) {
+        const id = { ...rec, key: `key-falsy-${i}` };
+        await bodyOnly.complete(await bodyOnly.claimed("h1", bodyOnly.clock.now, id), `f${i}`, { status: 200, body }, id);
+        same(await bodyOnly.claim("h1", bodyOnly.clock.now, id), { type: "replay", result: { status: 200, body } }, `a repeat of a request whose body was ${JSON.stringify(body)}`);
+      }
       // A body that is a string stays a string, even when the text looks like JSON.
       for (const [i, body] of ["42", "null", "true", '"quoted"', "[1]", "plain text"].entries()) {
         const id = { ...rec, key: `key-text-${i}` };
@@ -161,6 +168,56 @@ export const idempotencyContractChecks: IdempotencyContractCheck[] = [
         same(await s.outcome("h1", T0, id), "claimed", `the key of (${id.owner}, ${id.operation}, ${id.key}), whose parts joined would match another's`);
       }
       same(await s.outcome("h1"), "replay", "the first key after the others");
+    },
+  },
+  {
+    name: "ids that differ only in case, accents, a trailing space or after 64 characters are different",
+    async run(harness) {
+      // A database that compares text case- or accent-insensitively (a default
+      // collation), trims trailing spaces, or keeps a narrow column would answer
+      // one person's request with another's result and never create their item.
+      // Keys are up to 128 characters of ASCII with no spaces (handleIdempotent).
+      const s = await setup(harness);
+      const long = (c: string, n: number) => "k".repeat(n - 1) + c;
+      const ids = [
+        rec,
+        { ...rec, owner: "Person-A" },
+        { ...rec, owner: "pérson-a" },
+        { ...rec, owner: "person-a " },
+        { ...rec, owner: long("1", 128) },
+        { ...rec, owner: long("2", 128) },
+        { ...rec, operation: "Post.create" },
+        { ...rec, operation: "pöst.create" },
+        { ...rec, operation: "post.create " },
+        { ...rec, operation: long("1", 128) },
+        { ...rec, operation: long("2", 128) },
+        { ...rec, key: "Key-00000001" },
+        { ...rec, key: long("1", 128) },
+        { ...rec, key: long("2", 128) },
+      ];
+      const what = (id: typeof rec) => `(${JSON.stringify(id.owner)}, ${JSON.stringify(id.operation)}, ${JSON.stringify(id.key)})`;
+      for (const [i, id] of ids.entries()) {
+        const got = await s.claim("h1", T0, id);
+        if (got.type !== "claimed") fail(`the first claim of ${what(id)}, which only looks like an earlier one, was answered ${got.type}`);
+        await s.complete(got.token, `r${i}`, undefined, id);
+      }
+      for (const [i, id] of ids.entries()) {
+        same(await s.claim("h1", T0, id), { type: "replay", result: { status: 201, body: { id: `r${i}` } } }, `a repeat of ${what(id)}`);
+      }
+      const r = await setup(harness);
+      const refs = ["Item-1", "item-1", "ítem-1", "item-1 ", long("1", 128), long("2", 128)];
+      for (const [i, ref] of refs.entries()) {
+        const id = { ...rec, key: `key-ref-${i}` };
+        await r.complete(await r.claimed("h1", T0, id), `x${i}`, undefined, id, ref);
+      }
+      for (const [i, ref] of refs.entries()) {
+        const count = await r.store.transaction((tx) => r.store.tombstoneResource(tx, { owner: rec.owner, operation: rec.operation, resourceRef: ref }));
+        same(count, 1, `records tombstoned for the resource ${JSON.stringify(ref)}`);
+        same(await r.outcome("h1", T0, { ...rec, key: `key-ref-${i}` }), "gone", `the key of the deleted resource ${JSON.stringify(ref)}`);
+      }
+      const f = await setup(harness);
+      for (const [i, id] of ids.slice(0, 6).entries()) await f.complete(await f.claimed("h1", T0, id), `o${i}`, undefined, id);
+      same(await f.store.forgetOwner(rec.owner), 1, "records removed for one owner, when others' names only look the same");
     },
   },
   {
@@ -344,6 +401,32 @@ export const idempotencyContractChecks: IdempotencyContractCheck[] = [
       same(await s.outcome("h1", T0 + 400 * DAY, deleted), "gone", "a tombstone after purging");
       same(await s.outcome("h1", T0 + STALE + MIN), "claimed", "the key after its stale claim was purged");
       same(await s.outcome("h1", T0 + STALE + MIN, { ...rec, key: "key-done" }), "replay", "a completed key after the purge");
+    },
+  },
+  {
+    name: "a purge never removes a record that completed meanwhile",
+    async run(harness) {
+      // A slow request's claim goes stale, and it commits just as a purge runs.
+      // Either may win. But a purge that reads the stale claims first and then
+      // deletes them by key removes the completed record, and the next retry
+      // creates a second copy.
+      const s = await setup(harness);
+      const expected: string[] = [];
+      for (let i = 0; i < 20; i += 1) {
+        const id = { ...rec, key: `key-race-${i}` };
+        const token = await s.claimed("h1", T0, id);
+        s.clock.now = T0 + STALE + MIN;
+        const complete = () => s.complete(token, `n${i}`, undefined, id);
+        const purge = () => s.store.purgeExpired(T0 + STALE + MIN);
+        const both = i % 2 === 0 ? [purge(), complete()] : [complete(), purge()];
+        const [first, second] = await Promise.allSettled(both);
+        const [purged, completed] = i % 2 === 0 ? [first!, second!] : [second!, first!];
+        if (purged.status === "rejected") fail(`a purge while a request completes threw ${String(purged.reason)}`);
+        if (completed.status === "rejected") await expectClaimLost(Promise.reject(completed.reason as Error), "completing a claim that a purge removed");
+        else expected.push(`n${i}`);
+        same(await s.outcome("h1", T0 + STALE + MIN, id), completed.status === "fulfilled" ? "replay" : "claimed", `the key after a completion that ${completed.status === "fulfilled" ? "committed" : "lost its claim"} while a purge ran`);
+      }
+      same(await harness.rows(), expected.sort(), "app rows after the purges");
     },
   },
   {

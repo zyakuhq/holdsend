@@ -165,7 +165,8 @@ export class Outbox<P = unknown> {
       throw new TypeError("key must be 8 to 128 characters of letters, digits, '_', '-', ':' or '.'");
     }
     const writtenAt = options.writtenAt ?? this.now();
-    if (!Number.isFinite(writtenAt) || writtenAt <= 0) throw new TypeError("writtenAt must be a positive epoch time in ms");
+    // 864e13 is the last moment a Date can hold; later ones have no header.
+    if (!(writtenAt > 0 && writtenAt <= 864e13)) throw new TypeError("writtenAt must be a positive epoch time in ms");
     assertPlainJson(payload);
     const item: OutboxItem<P> = {
       key: options.key ?? this.makeKey(),
@@ -388,7 +389,7 @@ export class Outbox<P = unknown> {
     const Controller = timers.AbortController ?? (globalThis as unknown as TimerApi).AbortController;
     const controller = Controller ? new Controller() : null;
     const context: SendContext = {
-      headers: requestHeaders(item, this.headerOptions?.(item) ?? {}),
+      headers: {},
       attempt: item.attempts,
     };
     if (controller) context.signal = controller.signal;
@@ -400,8 +401,9 @@ export class Outbox<P = unknown> {
       }, this.policy.claimRenewMs);
     }
     // Each attempt abandoned in a row doubles the next timeout (up to 16x),
-    // so a large upload on a slow link gets the time it needs.
-    const timeoutMs = this.policy.attemptTimeoutMs * 2 ** Math.min(item.timeouts ?? 0, 4);
+    // so a large upload on a slow link gets the time it needs. Timers hold at
+    // most 2^31 - 1 ms; a longer one would fire at once.
+    const timeoutMs = Math.min(this.policy.attemptTimeoutMs * 2 ** Math.min(item.timeouts ?? 0, 4), 2 ** 31 - 1);
     let timeout: unknown = null;
     const abandoned = new Promise<AttemptOutcome>((resolve) => {
       timeout = timers.setTimeout(() => {
@@ -409,9 +411,12 @@ export class Outbox<P = unknown> {
         resolve({ type: "retry", error: { message: "No answer before the attempt timed out" }, noAnswer: true, timedOut: true });
       }, timeoutMs);
     });
-    // Promise.resolve().then(...) also catches a send() that throws synchronously.
+    // Promise.resolve().then(...) also catches a headerOptions() or send() that throws synchronously.
     const answer = Promise.resolve()
-      .then(() => this.send(item, context))
+      .then(() => {
+        context.headers = requestHeaders(item, this.headerOptions?.(item) ?? {});
+        return this.send(item, context);
+      })
       .catch((err: unknown) => classifyThrown(err));
     try {
       // Whichever comes first: the answer, or the timeout. A send that never

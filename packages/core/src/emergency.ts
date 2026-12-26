@@ -173,6 +173,10 @@ export class EmergencyOutbox {
    * written next to the button. Not one whose key the server refused: that
    * needs a new key, so it waits for its own `send(key)`. Returns the keys
    * approved, in order.
+   *
+   * With no owner it approves only messages written without one, unlike
+   * `outbox.flush()`, where no owner means everyone's: approving is a yes on
+   * someone's behalf.
    * Flush (or kick auto-flush) afterwards.
    */
   async sendAll(owner?: string): Promise<string[]> {

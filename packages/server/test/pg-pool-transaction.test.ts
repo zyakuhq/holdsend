@@ -85,10 +85,10 @@ describe("PostgresIdempotencyStore.release", () => {
     expect(calls()).toBe(3);
   });
 
-  it("gives up after three tries", async () => {
-    const { store, calls } = storeFailing(["40001", "40001", "40001"]);
+  it("gives up after five tries", async () => {
+    const { store, calls } = storeFailing(["40001", "40001", "40001", "40001", "40001"]);
     await expect(store.release(id, "token")).rejects.toThrow(/40001/);
-    expect(calls()).toBe(3);
+    expect(calls()).toBe(5);
   });
 
   it("does not retry other errors", async () => {

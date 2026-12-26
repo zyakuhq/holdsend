@@ -57,6 +57,7 @@ describe.each([
 type Flaw =
   | "starts revisions at 0"
   | "drops resolves"
+  | "keeps only ten resolves"
   | "stores writtenAt in seconds"
   | "drops a payload that is not an object"
   | "drops empty values inside the payload"
@@ -132,7 +133,7 @@ class FlawedLog implements DraftLog<Tx> {
     const stored: DraftUpdate = { id: u.id, draftId: u.draftId, rev, reason: u.reason };
     if (u.baseRev != null) stored.baseRev = u.baseRev;
     if (u.baseId != null) stored.baseId = u.baseId;
-    if (u.resolves?.length && !this.has("drops resolves")) stored.resolves = [...u.resolves];
+    if (u.resolves?.length && !this.has("drops resolves")) stored.resolves = this.has("keeps only ten resolves") ? u.resolves.slice(0, 10) : [...u.resolves];
     if (u.writtenAt != null && !(this.has("drops writtenAt 0") && u.writtenAt === 0)) stored.writtenAt = this.has("stores writtenAt in seconds") ? Math.floor(u.writtenAt / 1000) : u.writtenAt;
     if (u.payload != null && !(this.has("drops a payload that is not an object") && typeof u.payload !== "object")) {
       stored.payload = this.has("keeps the caller's object") ? u.payload : copy(u.payload);
@@ -202,6 +203,7 @@ function flawedHarness(flaw: Flaw | undefined): DraftLogHarness {
 const caughtBy: Record<Flaw, [check: string, failure: string]> = {
   "starts revisions at 0": ["an appended update is listed with every field unchanged", "the first update has revision 0"],
   "drops resolves": ["an appended update is listed with every field unchanged", "what append returned for the second update"],
+  "keeps only ten resolves": ["an appended update is listed with every field unchanged", "an update with 100 resolves"],
   "stores writtenAt in seconds": ["an appended update is listed with every field unchanged", "what append returned for the first update"],
   "drops a payload that is not an object": ["an appended update is listed with every field unchanged", 'the payload "just text"'],
   "drops empty values inside the payload": ["an appended update is listed with every field unchanged", "what append returned for the second update"],

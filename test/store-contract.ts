@@ -105,6 +105,24 @@ export const contractChecks: ContractCheck[] = [
     },
   },
   {
+    name: "an item whose key changes is still one item",
+    async run(make) {
+      // Try again after a key conflict, with the person's yes, gives the item a
+      // new key in place. A store with one row per item must drop the old row.
+      const harness = make();
+      const store = harness.open();
+      await store.update((items) => {
+        items.push(plainItem("k-old", "the text"), plainItem("k-other"));
+      });
+      await store.update((items) => {
+        items.find((i) => i.key === "k-old")!.key = "k-new";
+      });
+      const expected = [plainItem("k-new", "the text"), plainItem("k-other")];
+      same(byKey(await store.read()), expected, "items after one key changed");
+      same(byKey(await harness.open().read()), expected, "items read by a new store after one key changed");
+    },
+  },
+  {
     name: "items come back unchanged, every field, after a reopen",
     async run(make) {
       const harness = make();

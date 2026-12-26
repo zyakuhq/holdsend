@@ -7,6 +7,7 @@
  * discarded if it throws. Completion re-checks the claim token at commit.
  */
 import { newKey } from "@holdsend/core";
+import { completedTtlMsOf, staleClaimMsOf } from "./options.js";
 import {
   ClaimLostError,
   type ClaimInput,
@@ -18,8 +19,6 @@ import {
   type ResourceId,
   type StoredResult,
 } from "./types.js";
-
-const DEFAULT_STALE_CLAIM_MS = 5 * 60 * 1000;
 
 interface MemoryRecord {
   requestHash: string;
@@ -65,8 +64,8 @@ export class MemoryIdempotencyStore implements IdempotencyStore<MemoryTx> {
   private readonly clock: () => number;
 
   constructor(options: StoreOptions & { now?: () => number } = {}) {
-    this.staleClaimMs = options.staleClaimMs ?? DEFAULT_STALE_CLAIM_MS;
-    this.completedTtlMs = options.completedTtlMs;
+    this.staleClaimMs = staleClaimMsOf(options);
+    this.completedTtlMs = completedTtlMsOf(options);
     this.clock = options.now ?? Date.now;
   }
 
@@ -119,7 +118,7 @@ export class MemoryIdempotencyStore implements IdempotencyStore<MemoryTx> {
       if (!record || record.state !== "in_progress" || record.claimToken !== input.token) throw new ClaimLostError();
     };
     check();
-    const result = clone(input.result);
+    const result = clone({ ...input.result, body: input.result.body ?? null });
     state(tx).checks.push(check);
     state(tx).changes.push(() => {
       const record = this.records.get(key);

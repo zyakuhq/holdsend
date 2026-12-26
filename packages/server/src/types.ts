@@ -91,14 +91,17 @@ export interface StoreOptions {
    * committed. Default 5 minutes. Must be longer than your slowest create.
    * Only the same request (the same hash) may take a stale claim over: a
    * different request under its key is still a conflict, because the device
-   * that sent the first may retry it.
+   * that sent the first may retry it. At most 100 years; anything else
+   * makes the store's constructor throw a `RangeError`.
    */
   staleClaimMs?: number;
   /**
    * How long a completed record lives. Default: forever. Content written
    * offline can wait weeks before its final retry, and a record that expired
    * first would let that retry create a second copy. Set this only for
-   * operations whose retries cannot arrive late.
+   * operations whose retries cannot arrive late. At most 100 years, or
+   * `Infinity`, which is the default; anything else makes the store's
+   * constructor throw a `RangeError`.
    */
   completedTtlMs?: number;
 }

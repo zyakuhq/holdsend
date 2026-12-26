@@ -11,6 +11,7 @@
  */
 import { newKey } from "@holdsend/core";
 import { jsonbText, storableText } from "./jsonb.js";
+import { completedTtlMsOf, staleClaimMsOf } from "./options.js";
 import {
   ClaimLostError,
   type ClaimInput,
@@ -53,7 +54,6 @@ export interface PostgresStoreOptions extends StoreOptions {
 }
 
 const IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_]{0,62}(\.[A-Za-z_][A-Za-z0-9_]{0,62})?$/;
-const DEFAULT_STALE_CLAIM_MS = 5 * 60 * 1000;
 
 function quoteTable(name: string): string {
   if (!IDENTIFIER.test(name)) throw new TypeError(`invalid table name: ${name}`);
@@ -172,6 +172,24 @@ function parseBody(value: unknown): unknown {
   return typeof value === "string" ? JSON.parse(value) : value;
 }
 
+/**
+ * Runs statements outside a transaction again when Postgres could not
+ * serialize them. Only happens where the database's default isolation level
+ * is REPEATABLE READ or SERIALIZABLE: there, one of two requests that touch
+ * the same record at once fails instead of waiting. A failed statement
+ * changed nothing, and the next try sees what the other one committed.
+ */
+async function retrySerialization<T>(run: () => Promise<T>): Promise<T> {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return await run();
+    } catch (err) {
+      const code = (err as { code?: unknown } | null)?.code;
+      if (attempt >= 5 || (code !== "40001" && code !== "40P01")) throw err;
+    }
+  }
+}
+
 export class PostgresIdempotencyStore implements IdempotencyStore<Queryable> {
   private readonly db: Queryable;
   private readonly runTransaction: <T>(fn: (tx: Queryable) => Promise<T>) => Promise<T>;
@@ -184,12 +202,16 @@ export class PostgresIdempotencyStore implements IdempotencyStore<Queryable> {
     this.db = options.db;
     this.runTransaction = options.transaction;
     this.t = quoteTable(options.table ?? "holdsend_idempotency");
-    this.staleClaimMs = options.staleClaimMs ?? DEFAULT_STALE_CLAIM_MS;
-    this.completedTtlMs = options.completedTtlMs;
+    this.staleClaimMs = staleClaimMsOf(options);
+    this.completedTtlMs = completedTtlMsOf(options);
     this.clock = options.now ?? Date.now;
   }
 
-  async claim(input: ClaimInput): Promise<ClaimOutcome> {
+  claim(input: ClaimInput): Promise<ClaimOutcome> {
+    return retrySerialization(() => this.claimOnce(input));
+  }
+
+  private async claimOnce(input: ClaimInput): Promise<ClaimOutcome> {
     const now = new Date(input.now ?? this.clock());
     // Two rounds at most: the second only after removing an expired record.
     for (let round = 0; round < 2; round += 1) {
@@ -281,21 +303,14 @@ export class PostgresIdempotencyStore implements IdempotencyStore<Queryable> {
   }
 
   async release(id: RecordId, token: string): Promise<void> {
-    // At a SERIALIZABLE default, even this one statement can fail to
-    // serialize. The handler cannot retry a failed release, and the claim
-    // would block its key until it is stale, so try a few times here.
-    for (let attempt = 1; ; attempt += 1) {
-      try {
-        await this.db.query(
-          `DELETE FROM ${this.t} WHERE owner = $1 AND operation = $2 AND key = $3 AND state = 'in_progress' AND claim_token = $4`,
-          [id.owner, id.operation, id.key, token],
-        );
-        return;
-      } catch (err) {
-        const code = (err as { code?: unknown } | null)?.code;
-        if (attempt >= 3 || (code !== "40001" && code !== "40P01")) throw err;
-      }
-    }
+    // The handler cannot retry a failed release, and the claim would block
+    // its key until it is stale.
+    await retrySerialization(() =>
+      this.db.query(
+        `DELETE FROM ${this.t} WHERE owner = $1 AND operation = $2 AND key = $3 AND state = 'in_progress' AND claim_token = $4`,
+        [id.owner, id.operation, id.key, token],
+      ),
+    );
   }
 
   async tombstoneResource(tx: Queryable, { owner, operation, resourceRef }: ResourceId): Promise<number> {
