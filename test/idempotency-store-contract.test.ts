@@ -368,8 +368,8 @@ const caughtBy: Record<Flaw, [check: string, failure: string]> = {
   "trims trailing spaces from ids": [LOOKALIKE_CHECK, 'the first claim of ("person-a "'],
   "keeps 64 characters of an id": [LOOKALIKE_CHECK, "the first claim of"],
   "compares resource ids without case": [LOOKALIKE_CHECK, "records tombstoned for the resource"],
-  "tombstones owners without case": [LOOKALIKE_CHECK, "records tombstoned for the resource of"],
-  "tombstones operations without case": [LOOKALIKE_CHECK, "records tombstoned for the resource of"],
+  "tombstones owners without case": [LOOKALIKE_CHECK, "when others' names only look the same"],
+  "tombstones operations without case": [LOOKALIKE_CHECK, "when others' names only look the same"],
   "purges by key what was stale a moment ago": ["a purge never removes a record that completed meanwhile", "that committed while a purge ran"],
   "replays a falsy body as null": ["a completed request is replayed with its result unchanged", "whose body was 0"],
 };

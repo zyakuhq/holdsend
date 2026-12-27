@@ -219,11 +219,9 @@ export const idempotencyContractChecks: IdempotencyContractCheck[] = [
       const t = await setup(harness);
       const scopes = ids.filter((id) => id.key === rec.key);
       for (const [i, id] of scopes.entries()) await t.complete(await t.claimed("h1", T0, id), `t${i}`, undefined, id, "item");
-      for (const [i, id] of scopes.entries()) {
-        const count = await t.store.transaction((tx) => t.store.tombstoneResource(tx, { owner: id.owner, operation: id.operation, resourceRef: "item" }));
-        same(count, 1, `records tombstoned for the resource of ${what(id)}`);
-        for (const [j, other] of scopes.entries()) same(await t.outcome("h1", T0, other), j <= i ? "gone" : "replay", `the key of ${what(other)} after the resource of ${what(id)} was deleted`);
-      }
+      const deleted = await t.store.transaction((tx) => t.store.tombstoneResource(tx, { owner: rec.owner, operation: rec.operation, resourceRef: "item" }));
+      same(deleted, 1, "records tombstoned for one owner and operation, when others' names only look the same");
+      for (const id of scopes) same(await t.outcome("h1", T0, id), id === rec ? "gone" : "replay", `the key of ${what(id)} after the resource of ${what(rec)} was deleted`);
       const f = await setup(harness);
       for (const [i, id] of ids.slice(0, 6).entries()) await f.complete(await f.claimed("h1", T0, id), `o${i}`, undefined, id);
       same(await f.store.forgetOwner(rec.owner), 1, "records removed for one owner, when others' names only look the same");

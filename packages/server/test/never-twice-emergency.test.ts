@@ -60,7 +60,7 @@ async function history(seed: number): Promise<void> {
     const a = await handleIdempotent<MemoryTx>({
       store: idem, owner: item.owner!, operation: "emergency", headers, content: item.payload, now: Date.now, waitMs: 0, requireKey: true,
       create: async (_tx, ctx) => {
-        if (!calm && r.chance(0.1)) await sleep(r.pick([5 * S, 3 * MIN]));
+        if (!calm && r.chance(0.15)) await sleep(r.pick([5 * S, 7 * MIN, 45 * MIN]));
         if (!calm && r.chance(0.05)) throw new Error("db");
         row = { key: ctx.key!, owner: item.owner! };
         return { status: 201, body: { ok: true } };
@@ -96,6 +96,7 @@ async function history(seed: number): Promise<void> {
   // senders: two pages, and a service worker with a plain Outbox that knows nothing of emergencies
   const autoSend = r.pick(["first", "first", "all", "none"] as const);
   let flushingFor: Record<string, string | undefined> = {};
+  const lives: Record<string, number> = {};
   const makeSend = (name: string, dead: () => boolean) => async (item: Item, { headers }: SendContext) => {
     const age = now() - item.writtenAt;
     const who = flushingFor[name];
@@ -146,8 +147,8 @@ async function history(seed: number): Promise<void> {
     // One owner at a time for each sender, so a send can be matched to the flush that asked for it.
     if (flushingFor[name] !== undefined) return;
     flushingFor[name] = owner;
-    const mine = flushingFor;
-    void outbox.flush(owner).then((x) => x.sent > 0 && hit("sent"), () => hit("flush rejected")).then(() => { mine[name] = undefined; });
+    const life = lives[name];
+    void outbox.flush(owner).then((x) => x.sent > 0 && hit("sent"), () => hit("flush rejected")).then(() => { if (lives[name] === life) flushingFor[name] = undefined; });
   };
 
   // docs/emergency.md, over the rows as they are on the disk
@@ -229,7 +230,7 @@ async function history(seed: number): Promise<void> {
       const conflict = new Set(before.filter((i) => i.stuckReason === "key_conflict").map((i) => i.key));
       const mine = before.filter((i) => i.owner === owner && !conflict.has(i.key));
       const already = new Set(before.filter((i) => i.approvedAt !== undefined).map((i) => i.key));
-      for (const i of mine) said.add(i.key);
+      for (const i of mine) if (i.held || onlyOld(i)) said.add(i.key);
       const keys = await app.sendAll(owner).catch(() => null);
       for (const i of peek()) {
         if (i.approvedAt !== undefined && !already.has(i.key)) expect(mine.map((m) => m.key), "Send all is for one person, and never for a refused key").toContain(i.key);
@@ -248,7 +249,7 @@ async function history(seed: number): Promise<void> {
         const button = r.pick(["send", "send", "retry", "discard", "sms", "sms"] as const);
         if (button === "send" || button === "retry") {
           const allowNewKey = r.chance(0.5);
-          if (button === "send") said.add(key);
+          if (button === "send" && (item.held || onlyOld(item))) said.add(key);
           const queueBefore = new Set(peek().map((i) => i.key));
           const result = button === "send" ? await app.send(key, { allowNewKey }).catch(() => null) : await app.outbox.retry(key, { allowNewKey }).catch(() => null);
           if (result) {
@@ -280,7 +281,8 @@ async function history(seed: number): Promise<void> {
       const index = r.pick([0, 1, 2]);
       const name = index === 2 ? "worker" : `page ${index}`;
       // The dead one's flush never ends; its successor starts with a clean slate.
-      flushingFor = { ...flushingFor, [name]: undefined };
+      flushingFor[name] = undefined;
+      lives[name] = (lives[name] ?? 0) + 1;
       if (index === 2) { worker.life.dead = true; worker = makeWorker(); }
       else { pages[index]!.life.dead = true; pages[index] = makePage(name); }
     } else {
@@ -298,6 +300,7 @@ async function history(seed: number): Promise<void> {
   worker.life.dead = true;
   skew = 0;
   flushingFor = {};
+  for (const name of ["page 0", "page 1", "worker"]) lives[name] = (lives[name] ?? 0) + 1;
   const last = makePage("last");
   for (let round = 0; round < 8; round += 1) {
     for (const { item, status } of await last.app.outbox.list()) {

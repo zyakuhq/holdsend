@@ -61,4 +61,4 @@ A separate agent that wrote none of the fixes read everything from `ab6ea18` to 
 | 21 | The lookalike check (number 2) did not cover the owner and operation of a deleted resource. | weak test | Added to the check, with two more broken stores. |
 | 22 | Number 7 was fixed in the outbox only. A scheduler `backoffMs` longer than a timer holds ran passes without pause, and `runBackgroundFlush` with `budgetMs: Infinity` gave up after 1 ms. | other (stalls) | Fixed in both. |
 
-One gap from "Not covered" is closed: emergency messages have a random test (`packages/server/test/never-twice-emergency.test.ts`). It found no bug in 6,000 histories, and it caught sixteen bugs put in on purpose.
+One gap from "Not covered" is closed: emergency messages have a random test (`packages/server/test/never-twice-emergency.test.ts`). It found no bug in 6,000 histories. The same agent reviewed that test and these fixes, and found that the first version never reached a server taking over a stale claim and counted some presses of Send as a yes when nobody had been asked. Both are corrected, and the test catches eighteen bugs put in on purpose.
