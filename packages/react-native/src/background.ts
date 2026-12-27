@@ -55,7 +55,7 @@ export async function runBackgroundFlush<P>(
   const budgetMs = options.budgetMs ?? 20_000;
   let timer: unknown;
   const timeout = new Promise<"timeout">((resolve) => {
-    timer = timers.setTimeout(() => resolve("timeout"), Math.max(0, budgetMs));
+    timer = timers.setTimeout(() => resolve("timeout"), Math.min(Math.max(0, budgetMs), 2 ** 31 - 1)); // a longer wait than a timer holds would fire at once
   });
   const flush = outbox.flush(options.owner);
   // If the timeout wins, a later failure of the flush must not become an unhandled rejection.

@@ -221,7 +221,11 @@ export class KeyValueStore<P = unknown> implements Store<P> {
     } catch {
       return false;
     } finally {
-      await this.backend.removeItem(probe).catch(() => undefined);
+      try {
+        await this.backend.removeItem(probe);
+      } catch {
+        /* a few bytes stay behind; the answer stands, also for a backend that throws at once */
+      }
     }
   }
 }

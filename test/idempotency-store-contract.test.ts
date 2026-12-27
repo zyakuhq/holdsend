@@ -110,6 +110,8 @@ type Flaw =
   | "trims trailing spaces from ids"
   | "keeps 64 characters of an id"
   | "compares resource ids without case"
+  | "tombstones owners without case"
+  | "tombstones operations without case"
   | "purges by key what was stale a moment ago"
   | "replays a falsy body as null";
 
@@ -254,8 +256,8 @@ class FlawedStore implements IdempotencyStore<Tx> {
     const matches = () =>
       [...this.records.values()].filter(
         (r) =>
-          (r.owner === owner || this.has("tombstones every owner's records")) &&
-          (r.operation === operation || this.has("tombstones every operation's records")) &&
+          (r.owner === owner || this.has("tombstones every owner's records") || (this.has("tombstones owners without case") && r.owner.toLowerCase() === owner.toLowerCase())) &&
+          (r.operation === operation || this.has("tombstones every operation's records") || (this.has("tombstones operations without case") && r.operation.toLowerCase() === operation.toLowerCase())) &&
           (r.ref === resourceRef || (this.has("compares resource ids without case") && r.ref?.toLowerCase() === resourceRef.toLowerCase())) &&
           r.state === "completed",
       );
@@ -366,6 +368,8 @@ const caughtBy: Record<Flaw, [check: string, failure: string]> = {
   "trims trailing spaces from ids": [LOOKALIKE_CHECK, 'the first claim of ("person-a "'],
   "keeps 64 characters of an id": [LOOKALIKE_CHECK, "the first claim of"],
   "compares resource ids without case": [LOOKALIKE_CHECK, "records tombstoned for the resource"],
+  "tombstones owners without case": [LOOKALIKE_CHECK, "records tombstoned for the resource of"],
+  "tombstones operations without case": [LOOKALIKE_CHECK, "records tombstoned for the resource of"],
   "purges by key what was stale a moment ago": ["a purge never removes a record that completed meanwhile", "that committed while a purge ran"],
   "replays a falsy body as null": ["a completed request is replayed with its result unchanged", "whose body was 0"],
 };

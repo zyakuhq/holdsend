@@ -48,4 +48,17 @@ Neither reviewer found anything in the drafts code that needs an API change. The
 - `forgetOwner` was not in the run on real Postgres. A request in flight when it runs can create data again; the docs say to delete the account first.
 - The doc snippets were not run again by the reviewers; `test/doc-snippets.test.ts` runs in every check.
 
-The fixes changed the packages after the audited commit, so they are read again before 1.0, as the brief asks. The gate closes then.
+The fixes changed the packages after the audited commit, so they are read again before 1.0, as the brief asks. That reading is below.
+
+## Second reading (2026-12-27)
+
+A separate agent that wrote none of the fixes read everything from `ab6ea18` to `366aca4`. Nothing in the package changes loses or doubles an item. It found four things, each shown by a test:
+
+| # | Finding | Kind | What we did |
+| --- | --- | --- | --- |
+| 19 | The new purge check (number 3) passed the broken purge almost every time once each statement took a millisecond or more to reach the database: the purge was over before the completion wrote anything. | weak test | Fixed: one more round starts the purge while a completion is held open. On real Postgres with 3 ms added to each statement, the old check missed the broken purge ten times out of ten and the new one caught it ten times out of ten. |
+| 20 | `KeyValueStore.isDurable()` could reject instead of answering, for a hand-written backend whose `removeItem` throws at once or returns nothing. Came in with the fix for number 1. | other | Fixed. |
+| 21 | The lookalike check (number 2) did not cover the owner and operation of a deleted resource. | weak test | Added to the check, with two more broken stores. |
+| 22 | Number 7 was fixed in the outbox only. A scheduler `backoffMs` longer than a timer holds ran passes without pause, and `runBackgroundFlush` with `budgetMs: Infinity` gave up after 1 ms. | other (stalls) | Fixed in both. |
+
+One gap from "Not covered" is closed: emergency messages have a random test (`packages/server/test/never-twice-emergency.test.ts`). It found no bug in 6,000 histories, and it caught sixteen bugs put in on purpose.

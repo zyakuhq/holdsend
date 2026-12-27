@@ -215,6 +215,15 @@ export const idempotencyContractChecks: IdempotencyContractCheck[] = [
         same(count, 1, `records tombstoned for the resource ${JSON.stringify(ref)}`);
         same(await r.outcome("h1", T0, { ...rec, key: `key-ref-${i}` }), "gone", `the key of the deleted resource ${JSON.stringify(ref)}`);
       }
+      // The same resource id under owners and operations that only look the same.
+      const t = await setup(harness);
+      const scopes = ids.filter((id) => id.key === rec.key);
+      for (const [i, id] of scopes.entries()) await t.complete(await t.claimed("h1", T0, id), `t${i}`, undefined, id, "item");
+      for (const [i, id] of scopes.entries()) {
+        const count = await t.store.transaction((tx) => t.store.tombstoneResource(tx, { owner: id.owner, operation: id.operation, resourceRef: "item" }));
+        same(count, 1, `records tombstoned for the resource of ${what(id)}`);
+        for (const [j, other] of scopes.entries()) same(await t.outcome("h1", T0, other), j <= i ? "gone" : "replay", `the key of ${what(other)} after the resource of ${what(id)} was deleted`);
+      }
       const f = await setup(harness);
       for (const [i, id] of ids.slice(0, 6).entries()) await f.complete(await f.claimed("h1", T0, id), `o${i}`, undefined, id);
       same(await f.store.forgetOwner(rec.owner), 1, "records removed for one owner, when others' names only look the same");
@@ -425,6 +434,25 @@ export const idempotencyContractChecks: IdempotencyContractCheck[] = [
         const after = await s.outcome("h1", T0 + STALE + MIN, id);
         same(after, committed ? "replay" : "claimed", `the key after a completion that ${committed ? "committed" : "failed"} while a purge ran`);
       }
+      // The rounds above depend on timing, and with a database on another machine
+      // such a purge is over before the completion's write. So once more, with
+      // the purge started while the completion is written and not yet committed.
+      const held = { ...rec, key: "key-race-held" };
+      const token = await s.claimed("h1", T0, held);
+      s.clock.now = T0 + STALE + MIN;
+      let purging: Promise<unknown> | undefined;
+      const committed = await s.store
+        .transaction(async (tx) => {
+          await harness.writeRow(tx, "held");
+          await s.store.completeInTransaction(tx, { ...held, token, result: { status: 201, body: null } });
+          // Not awaited here: a purge may wait for this transaction to end.
+          purging = s.store.purgeExpired(T0 + STALE + MIN).catch(() => 0);
+          await new Promise((resolve) => setTimeout(resolve, 100));
+        })
+        .then(() => true, () => false);
+      await purging;
+      if (committed) expected.push("held");
+      same(await s.outcome("h1", T0 + STALE + MIN, held), committed ? "replay" : "claimed", `the key after a held completion that ${committed ? "committed" : "failed"} while a purge ran`);
       same([...(await harness.rows())].sort(), expected.sort(), "app rows after the purges");
     },
   },

@@ -68,24 +68,19 @@ export function createFlushScheduler(options: SchedulerOptions): FlushScheduler 
     timer = null;
   };
 
-  const later = () => {
-    if (stopped) return;
-    const delay = backoff[Math.min(step, backoff.length - 1)] ?? 60_000;
-    step += 1;
-    clear();
-    timer = timers.setTimeout(() => {
-      timer = null;
-      void pass();
-    }, delay);
-  };
-
   const at = (ms: number) => {
     if (stopped) return;
     clear();
+    // The longest wait a timer holds; a longer one would fire at once, again and again.
     timer = timers.setTimeout(() => {
       timer = null;
       void pass();
-    }, Math.min(Math.max(ms, 250), 10 * 60_000));
+    }, Math.min(ms, 2 ** 31 - 1));
+  };
+
+  const later = () => {
+    at(backoff[Math.min(step, backoff.length - 1)] ?? 60_000);
+    step += 1;
   };
 
   const pass = async (): Promise<void> => {
@@ -111,7 +106,7 @@ export function createFlushScheduler(options: SchedulerOptions): FlushScheduler 
         step = 0;
         // Items held by another sender: look again when its claim would go
         // stale, in case that sender died. Nobody else would.
-        if (report.nextCheckInMs !== undefined) at(report.nextCheckInMs);
+        if (report.nextCheckInMs !== undefined) at(Math.min(Math.max(report.nextCheckInMs, 250), 10 * 60_000));
       }
     } catch (err) {
       // Schedule the retry first: an onError that throws must not stop it.

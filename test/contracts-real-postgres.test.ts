@@ -6,7 +6,7 @@
  * sets it.
  */
 import pg from "pg";
-import { afterAll, beforeAll, describe, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { PostgresDraftLog, PostgresIdempotencyStore, pgPoolTransaction, postgresDraftSchema, postgresSchema, type IdempotencyStore, type Queryable } from "@holdsend/server";
 import { draftLogContractChecks, type DraftLogHarness, type DraftLogUnderTest } from "./draft-log-contract.js";
 import { idempotencyContractChecks, type IdempotencyStoreHarness } from "./idempotency-store-contract.js";
@@ -68,4 +68,36 @@ describe.skipIf(!url)("contract checks, real Postgres through node-postgres", ()
       await check.run(storeHarness());
     });
   }
+
+  // A purge that reads the stale claims and then deletes them by key, on a
+  // database that takes a few milliseconds to reach: the purge is then over
+  // before a completion started with it writes anything, so only the round
+  // with the completion held open can catch it.
+  it("the purge check catches a purge by key over a slow connection", async () => {
+    // Before every statement, BEGIN too.
+    const pause = () => new Promise((resolve) => setTimeout(resolve, 3));
+    const slowly = (db: Queryable): Queryable => ({ query: async (text: string, values?: unknown[]) => (await pause(), db.query(text, values)) }) as Queryable;
+    class PurgesByKey extends PostgresIdempotencyStore {
+      override async purgeExpired(now: number = Date.now()): Promise<number> {
+        const db = slowly(pool);
+        const { rows } = await db.query("SELECT owner, operation, key, claimed_at FROM contract_pg_records WHERE state = 'in_progress'");
+        for (const r of rows as { owner: string; operation: string; key: string; claimed_at: Date }[]) {
+          if (now - new Date(r.claimed_at).getTime() <= 5 * 60_000) continue;
+          await db.query("DELETE FROM contract_pg_records WHERE owner = $1 AND operation = $2 AND key = $3", [r.owner, r.operation, r.key]);
+        }
+        return rows.length;
+      }
+    }
+    const harness = (Store: typeof PostgresIdempotencyStore): IdempotencyStoreHarness => ({
+      ...storeHarness(),
+      async create({ clock, staleClaimMs }) {
+        await pool.query("TRUNCATE contract_pg_records; TRUNCATE contract_pg_rows;");
+        const transaction = pgPoolTransaction(pool);
+        return new Store({ db: slowly(pool), table: "contract_pg_records", transaction: async (fn) => (await pause(), transaction((tx) => fn(slowly(tx)))), now: () => clock.now, staleClaimMs }) as IdempotencyStore<unknown>;
+      },
+    });
+    const check = idempotencyContractChecks.find((c) => c.name === "a purge never removes a record that completed meanwhile")!;
+    await check.run(harness(PostgresIdempotencyStore));
+    await expect(check.run(harness(PurgesByKey))).rejects.toThrow("that committed while a purge ran");
+  });
 });
