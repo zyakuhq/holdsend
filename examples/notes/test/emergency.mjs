@@ -2,7 +2,7 @@
 // checks the server's own list of messages, not only the screen.
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
-import { browserName, launchBrowser } from "./browser.mjs";
+import { browserName, connectionCutter, launchBrowser, loadOffline, reconnectAfterOfflineLoad } from "./browser.mjs";
 import { createNotesApp } from "../src/app.mjs";
 
 export function runEmergencyScenarios() {
@@ -10,6 +10,7 @@ export function runEmergencyScenarios() {
   let server;
   let base;
   let browser;
+  let cutServer;
 
   before(async () => {
     notes = await createNotesApp();
@@ -17,6 +18,7 @@ export function runEmergencyScenarios() {
       const s = notes.app.listen(0, "127.0.0.1", () => resolve(s));
     });
     base = `http://127.0.0.1:${server.address().port}`;
+    cutServer = connectionCutter(server);
     browser = await launchBrowser();
   });
 
@@ -26,11 +28,11 @@ export function runEmergencyScenarios() {
     await notes?.close();
   });
 
-  async function openPage(context) {
+  async function openPage(context, { worker = true } = {}) {
     const page = await context.newPage();
     await page.goto(`${base}/emergency`);
     await page.waitForSelector("body[data-ready='true']");
-    await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
+    if (worker) await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
     return page;
   }
 
@@ -158,7 +160,8 @@ export function runEmergencyScenarios() {
     await page.close();
 
     // A new page (the old one was closed, or the browser killed it): the hand-off is shown again.
-    const again = await openPage(context);
+    const again = await context.newPage();
+    await loadOffline(again, `${base}/emergency`, cutServer);
     await again.waitForSelector("#sms-list li");
     assert.match(await again.textContent("#sms-list li"), /Stuck at the station/);
     await again.fill("#sms-number", "+1 415 555 0123");
@@ -167,7 +170,7 @@ export function runEmergencyScenarios() {
     assert.deepEqual(await received(user), []);
 
     // Put it back: it goes once, and the hand-off disappears for good.
-    await context.setOffline(false);
+    await reconnectAfterOfflineLoad(again);
     await again.click("#sms-list button[data-action='sms-undo']");
     await waitUntil(async () => (await received(user)).length === 1, "the message to arrive after being put back");
     assert.equal(await again.locator("#sms-list li").count(), 0);
@@ -232,7 +235,7 @@ export function runEmergencyScenarios() {
   });
 
   test("emergency: a message whose key the server refused asks before it goes with a new key", async () => {
-    const context = await browser.newContext();
+    const context = await browser.newContext({ serviceWorkers: "block" }); // so the route below sees every send
     let refusedKey;
     await context.route("**/api/emergency-messages", async (route) => {
       const request = route.request();
@@ -241,7 +244,7 @@ export function runEmergencyScenarios() {
       refusedKey = key;
       await route.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify({ code: "key_conflict" }) });
     });
-    const page = await openPage(context);
+    const page = await openPage(context, { worker: false });
     const user = await userOf(page);
     let answer = "dismiss";
     let asked = 0;
@@ -274,11 +277,10 @@ export function runEmergencyScenarios() {
     await write(page, "From the first person");
     // Someone else signs in on the same browser.
     await page.evaluate((id) => localStorage.setItem("holdsend-notes-user", id), second);
-    await page.reload();
-    await page.waitForSelector("body[data-ready='true']");
+    await loadOffline(page, `${base}/emergency`, cutServer);
     assert.deepEqual(await waiting(page), []);
 
-    await context.setOffline(false);
+    await reconnectAfterOfflineLoad(page);
     await page.waitForFunction(() => document.querySelector("#connection").dataset.online === "true");
     await new Promise((r) => setTimeout(r, 2500));
     assert.deepEqual(await received(first), [], "nothing goes out while another person is signed in");
@@ -318,8 +320,7 @@ export function runEmergencyScenarios() {
     const context = await browser.newContext();
     const page = await openPage(context);
     await goOffline(context, page);
-    await page.reload();
-    await page.waitForSelector("body[data-ready='true']");
+    await loadOffline(page, `${base}/emergency`, cutServer);
     assert.equal(await page.isVisible("#compose"), true);
     await context.close();
   });

@@ -105,6 +105,8 @@ jobs:
       matrix:
         # webkit is Playwright's build of Safari's engine, not Safari itself (decision 0042).
         browser: [chromium, firefox, webkit]
+    env:
+      HOLDSEND_BROWSER: ${{ matrix.browser }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
@@ -121,10 +123,15 @@ jobs:
         run: |
           npx playwright install ${{ matrix.browser }}
           npx playwright install-deps ${{ matrix.browser }} || { sleep 30; npx playwright install-deps ${{ matrix.browser }}; } || echo "::warning::Could not install Playwright's system packages; running the tests anyway"
-      - name: Offline, lost-answer and two-tab tests
-        env:
-          HOLDSEND_BROWSER: ${{ matrix.browser }}
-        run: npm run e2e
+      # One step per example, each run even when another failed, so one run shows everything.
+      - name: Notes, emergency, drafts and store tests
+        run: npm run e2e --workspace holdsend-example-notes
+      - name: React example
+        if: ${{ !cancelled() }}
+        run: npm run e2e --workspace holdsend-example-react
+      - name: Expo example's web build
+        if: ${{ !cancelled() }}
+        run: npm run e2e --workspace holdsend-example-expo
 
   privacy:
     name: Secret and PII scan

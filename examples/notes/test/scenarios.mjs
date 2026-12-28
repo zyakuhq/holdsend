@@ -6,7 +6,7 @@
 // body[data-ready="true"] once it has loaded.
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
-import { launchBrowser } from "./browser.mjs";
+import { connectionCutter, launchBrowser, loadOffline, reconnectAfterOfflineLoad } from "./browser.mjs";
 import { createNotesApp } from "../src/app.mjs";
 
 /** Registers the scenarios against a notes server started with `appOptions`. */
@@ -15,6 +15,7 @@ export function runNotesScenarios(appOptions = {}) {
   let server;
   let base;
   let browser;
+  let cutServer;
 
   before(async () => {
     notes = await createNotesApp(appOptions);
@@ -22,6 +23,7 @@ export function runNotesScenarios(appOptions = {}) {
       const s = notes.app.listen(0, "127.0.0.1", () => resolve(s));
     });
     base = `http://127.0.0.1:${server.address().port}`;
+    cutServer = connectionCutter(server);
     browser = await launchBrowser();
   });
 
@@ -31,12 +33,12 @@ export function runNotesScenarios(appOptions = {}) {
     await notes?.close();
   });
 
-  async function openPage(context) {
+  async function openPage(context, { worker = true } = {}) {
     const page = await context.newPage();
     await page.goto(base);
     await page.waitForSelector("body[data-ready='true']");
     // Let the service worker install, so the page also loads offline.
-    await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
+    if (worker) await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
     return page;
   }
 
@@ -68,8 +70,7 @@ export function runNotesScenarios(appOptions = {}) {
     const context = await browser.newContext();
     const page = await openPage(context);
     await context.setOffline(true);
-    await page.goto(`${base}/?from=link`);
-    await page.waitForSelector("body[data-ready='true']");
+    await loadOffline(page, `${base}/?from=link`, cutServer);
     await context.close();
   });
 
@@ -85,12 +86,11 @@ export function runNotesScenarios(appOptions = {}) {
     assert.equal(await outboxCount(page), 2);
 
     // Reload with no network: the service worker serves the page, IndexedDB still has the notes.
-    await page.reload();
-    await page.waitForSelector("body[data-ready='true']");
+    await loadOffline(page, base, cutServer);
     assert.equal(await outboxCount(page), 2);
     assert.equal((await serverNotes(user)).length, 0);
 
-    await context.setOffline(false);
+    await reconnectAfterOfflineLoad(page);
     await waitUntil(async () => (await serverNotes(user)).length === 2 && (await outboxCount(page)) === 0, "both notes to be published");
     // Give any late duplicate (a background sync, a second pass) the chance to show up.
     await new Promise((r) => setTimeout(r, 3000));
@@ -193,8 +193,7 @@ export function runNotesScenarios(appOptions = {}) {
     await write(page, "published before the tunnel");
     await page.waitForFunction(() => [...document.querySelectorAll("#feed .note-text")].some((n) => n.textContent === "published before the tunnel"));
     await context.setOffline(true);
-    await page.reload();
-    await page.waitForSelector("body[data-ready='true']");
+    await loadOffline(page, base, cutServer);
     const shown = await page.$$eval("#feed .note-text", (nodes) => nodes.map((n) => n.textContent));
     assert.deepEqual(shown, ["published before the tunnel"]);
     await context.close();
@@ -232,7 +231,7 @@ export function runNotesScenarios(appOptions = {}) {
   });
 
   test("a note whose key the server refused asks before it goes with a new key, for Try again and for Send", async () => {
-    const context = await browser.newContext();
+    const context = await browser.newContext({ serviceWorkers: "block" }); // so the route below sees every send
     // Written 31 days ago, so once the clock is right again the button is Send.
     const realNow = Date.now();
     await context.clock.setFixedTime(realNow - 31 * 24 * 60 * 60 * 1000);
@@ -245,7 +244,7 @@ export function runNotesScenarios(appOptions = {}) {
       refusedKey = key;
       await route.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify({ code: "key_conflict" }) });
     });
-    const page = await openPage(context);
+    const page = await openPage(context, { worker: false });
     const user = await userOf(page);
     let answer = "dismiss";
     let asked = 0;
