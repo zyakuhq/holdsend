@@ -70,7 +70,7 @@ HOLDSEND_PG_URL=postgres://... npx vitest run --no-file-parallelism \
   test/contracts-real-postgres.test.ts
 ```
 
-The real Postgres tests need an empty database the tests may write to. CI runs them on Postgres 16 in the `postgres` job. The Android background task runs only in the Android emulator workflow (`.github/workflows/android.yml`).
+The real Postgres tests need an empty database the tests may write to. CI runs them on Postgres 15, 16 and 18 in the `postgres` job. The Android background task runs only in the Android emulator workflow (`.github/workflows/android.yml`).
 
 A reviewer who finds a bug writes a test that fails on the code as it is. The fix lands with that test.
 

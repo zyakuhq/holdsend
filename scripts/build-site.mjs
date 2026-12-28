@@ -95,6 +95,7 @@ export const PAGES = [
       ["0039 A new key needs the person's yes", "docs/decisions/0039-a-new-key-needs-a-yes.md"],
       ["0040 Claims and takeover, reviewed", "docs/decisions/0040-claims-and-takeover-review.md"],
       ["0041 What the final audit changed", "docs/decisions/0041-final-audit-fixes.md"],
+      ["0042 Browser tests in three engines", "docs/decisions/0042-three-browser-engines.md"],
     ],
   ],
   [
