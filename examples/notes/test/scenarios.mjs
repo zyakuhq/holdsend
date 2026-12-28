@@ -1,12 +1,12 @@
-// The browser scenarios every notes example must pass (Chromium via
-// Playwright). Each one checks the server's own list of notes, so "exactly
+// The browser scenarios every notes example must pass (through
+// Playwright, in the engine browser.mjs picks). Each one checks the server's own list of notes, so "exactly
 // once" is checked where it matters, not only on screen.
 //
 // A page under test must use the element ids of public/index.html and set
 // body[data-ready="true"] once it has loaded.
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
-import { chromium } from "playwright";
+import { launchBrowser } from "./browser.mjs";
 import { createNotesApp } from "../src/app.mjs";
 
 /** Registers the scenarios against a notes server started with `appOptions`. */
@@ -22,7 +22,7 @@ export function runNotesScenarios(appOptions = {}) {
       const s = notes.app.listen(0, "127.0.0.1", () => resolve(s));
     });
     base = `http://127.0.0.1:${server.address().port}`;
-    browser = await chromium.launch();
+    browser = await launchBrowser();
   });
 
   after(async () => {

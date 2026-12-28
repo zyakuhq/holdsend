@@ -3,7 +3,7 @@
 // check reads the server's own log, not only the screen.
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
-import { chromium } from "playwright";
+import { launchBrowser } from "./browser.mjs";
 import { createNotesApp } from "../src/app.mjs";
 
 export function runDraftScenarios() {
@@ -18,7 +18,7 @@ export function runDraftScenarios() {
       const s = notes.app.listen(0, "127.0.0.1", () => resolve(s));
     });
     base = `http://127.0.0.1:${server.address().port}`;
-    browser = await chromium.launch();
+    browser = await launchBrowser();
   });
 
   after(async () => {

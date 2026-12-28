@@ -1,8 +1,8 @@
-// Browser scenarios for the emergency page (Chromium via Playwright). Each
+// Browser scenarios for the emergency page (through Playwright). Each
 // checks the server's own list of messages, not only the screen.
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
-import { chromium } from "playwright";
+import { browserName, launchBrowser } from "./browser.mjs";
 import { createNotesApp } from "../src/app.mjs";
 
 export function runEmergencyScenarios() {
@@ -17,7 +17,7 @@ export function runEmergencyScenarios() {
       const s = notes.app.listen(0, "127.0.0.1", () => resolve(s));
     });
     base = `http://127.0.0.1:${server.address().port}`;
-    browser = await chromium.launch();
+    browser = await launchBrowser();
   });
 
   after(async () => {
@@ -178,7 +178,9 @@ export function runEmergencyScenarios() {
     await context.close();
   });
 
-  test("emergency: with every page closed, the service worker's background sync sends the first message only", async () => {
+  // Only Chromium has Background Sync, and only its DevTools protocol can fire one.
+  const noSync = browserName === "chromium" ? false : `${browserName} has no Background Sync`;
+  test("emergency: with every page closed, the service worker's background sync sends the first message only", { skip: noSync }, async () => {
     const context = await browser.newContext();
     const page = await openPage(context);
     const user = await userOf(page);

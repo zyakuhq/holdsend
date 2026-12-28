@@ -1,4 +1,4 @@
-// End-to-end: the Expo app's web build in a real browser (Chromium via
+// End-to-end: the Expo app's web build in a real browser (through
 // Playwright), served by the notes example's server.
 //
 //   npm run export:web --workspace holdsend-example-expo
@@ -12,7 +12,7 @@ import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { after, before, test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { chromium } from "playwright";
+import { launchBrowser } from "../../notes/test/browser.mjs";
 import { createNotesApp } from "../../notes/src/app.mjs";
 
 const dist = fileURLToPath(new URL("../dist-web", import.meta.url));
@@ -28,7 +28,7 @@ before(async () => {
     const s = notes.app.listen(0, "127.0.0.1", () => resolve(s));
   });
   base = `http://127.0.0.1:${server.address().port}`;
-  browser = await chromium.launch();
+  browser = await launchBrowser();
 });
 
 after(async () => {
