@@ -8,6 +8,7 @@ All four packages share one version and are published together by the Release wo
 4. Run the Release workflow by hand. A manual run always dry-runs; read what it would publish.
 5. Merge, then push a tag `v<version>` on that commit. The workflow builds and checks without any secret, then waits for a reviewer of the `npm-release` environment (the project lead) to approve publishing. It publishes core first and then the rest, skipping any version already on npm (so a re-run finishes a half-done release), and creates the GitHub release.
 6. After the npm approvals, copy `scripts/smoke-node.mjs` into an empty folder, run `npm i @holdsend/core@<version> @holdsend/server@<version> @holdsend/web@<version> @holdsend/react-native@<version> fake-indexeddb` there, and run `node smoke-node.mjs` on Node 20.0.0 and on the current Node. Run it from a copy: run in place, Node finds the repository's own packages instead of the installed ones. It loads every subpath (`./emergency`, `./drafts`) as npm serves it.
+7. If people may upgrade from this release, add its packages as aliased dev dependencies and run the upgrade tests against them too ([decision 0043](decisions/0043-upgrade-tests-against-the-released-packages.md)). Remove the note in the README that says the version is not on npm yet.
 
 A version with a dash (for example `0.2.0-rc.1`) is published under the `next` tag, never `latest`.
 

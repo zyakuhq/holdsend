@@ -80,7 +80,9 @@ These do not change any type, so TypeScript will not point at them.
 - `item.noAnswerAt`, a bookkeeping field. If you wrote your own `Store`, save and return it unchanged.
 - `PoolLike` (`@holdsend/server`), `Unsubscribe` (`@holdsend/react-native`) and `AttemptReason` (`@holdsend/core`, the type of `item.lastAttempt`) are exported, so you can name them.
 
-Saved queues need no migration: 0.3 reads items stored by 0.2.
+### Rolling it out
+
+Saved queues need no migration: 0.3 reads items stored by 0.2, with the same keys. You can update the server and the apps in either order. An old tab beside a new one, and an old server instance beside a new one on the same table, still create each item once. This is tested against the published 0.2.0 packages ([decision 0043](decisions/0043-upgrade-tests-against-the-released-packages.md)). While old code is still running it keeps its old behaviour, including a new key without asking after a key conflict.
 
 ## 0.1 to 0.2
 

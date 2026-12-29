@@ -6,6 +6,8 @@ HoldSend is a small open-source library for apps where people write things that 
 
 > **Status: early (0.3).** The core, the server store, and the web and React Native stores are on npm and tested, including a fault-injection suite and independent audits and reviews of every phase (see [docs/audits](docs/audits)). The API may change before 1.0, the emergency module and the two-device draft helpers are new, and nothing here is ready for production. This README will say so until it is. See [docs/STATUS.md](docs/STATUS.md), and [before you ship](docs/production.md) for the checklist and what 1.0 still needs.
 
+> **0.3.0 is not on npm yet.** `npm install` gives you 0.2.0 today. This README and the docs describe 0.3; [upgrading](docs/upgrading.md) lists what differs.
+
 Docs: https://zyakuhq.github.io/holdsend/
 
 Supported by an Emergent Ventures grant (Mercatus Center).
