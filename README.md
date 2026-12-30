@@ -57,7 +57,7 @@ See [examples/notes](examples/notes) for what to try and where each part lives, 
 npm install @holdsend/core   # and @holdsend/server, @holdsend/web or @holdsend/react-native
 ```
 
-The packages are ESM and need Node 20 or later. `require()` works on Node 20.19 or later and 22.12 or later.
+The packages are ESM and need Node 20 or later. `require()` works on Node 20.19 or later and 22.12 or later. In TypeScript, set `moduleResolution` to `bundler`, `node16` or `nodenext`: the older `node` setting does not find `@holdsend/core/emergency` and `@holdsend/core/drafts`. The types are tested on TypeScript 5.4 to 7.1.
 
 ```ts
 import { MemoryStore, Outbox, classifyResponse } from "@holdsend/core";
@@ -70,7 +70,7 @@ const outbox = new Outbox<{ text: string }>({
       headers: { "content-type": "application/json", ...headers },
       body: JSON.stringify(item.payload),
       redirect: "error", // a redirect is not your server's answer (see protocol.md)
-      signal, // an attempt abandoned after its timeout is really cancelled
+      signal: signal ?? null, // an attempt abandoned after its timeout is really cancelled
     });
     const body = await res.json().catch(() => ({}));
     return classifyResponse(res.status, body?.code);

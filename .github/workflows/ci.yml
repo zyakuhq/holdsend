@@ -56,6 +56,21 @@ jobs:
         working-directory: ${{ runner.temp }}/packed
         run: node smoke-node.mjs
 
+  app-types:
+    name: Types and snippets as an app gets them
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      # The packed tarballs and the docs' snippets, on four TypeScript releases (decision 0044).
+      - run: npm run types:packed
+
   postgres:
     name: Real Postgres races (${{ matrix.postgres }})
     runs-on: ubuntu-latest

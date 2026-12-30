@@ -24,13 +24,15 @@ import { KeyValueStore, startNativeAutoFlush } from "@holdsend/react-native";
 const outbox = new Outbox({
   store: new KeyValueStore(AsyncStorage),
   async send(item, { headers, signal }) {
-    const res = await fetch("https://example.com/api/posts", {
+    // React Native's types have no `redirect`, and only some fetches obey it; see the note below.
+    const init: RequestInit & { redirect: "error" } = {
       method: "POST",
       headers: { "content-type": "application/json", ...headers },
       body: JSON.stringify(item.payload),
-      redirect: "error", // a redirect is not your server's answer; see the note below
+      redirect: "error", // a redirect is not your server's answer
       signal, // an attempt abandoned after its timeout is really cancelled
-    });
+    };
+    const res = await fetch("https://example.com/api/posts", init);
     const body = await res.json().catch(() => ({}));
     return classifyResponse(res.status, body?.code);
   },
@@ -47,7 +49,7 @@ If people can switch accounts in the app, a flush already running does not notic
 
 Give the outbox an `isOnline` too (for example a flag kept by the same NetInfo listener). Without one, a flush that loses the connection partway tries every item left in it; each fails with no answer and gets a retry delay (`startNativeAutoFlush` clears that delay when the connection comes back). With one, the flush stops, the items it did not reach are untouched, and they go on the next flush once the connection is back (at once when the reconnect kicks the flusher, otherwise within a minute).
 
-A `2xx` marks the item sent, so it must come from your server. `fetch` follows redirects by default, and a redirect to a sign-in or Wi-Fi login page ends in a `200` that would mark the item sent though your server never saw it. `redirect: "error"` stops that where `fetch` supports it. React Native's `fetch` may follow redirects whatever this option says, so also serve the outbox's endpoints without redirects (answer an expired login with `401`, not a redirect) and use HTTPS. See [protocol.md](../../docs/protocol.md#redirects).
+A `2xx` marks the item sent, so it must come from your server. `fetch` follows redirects by default, and a redirect to a sign-in or Wi-Fi login page ends in a `200` that would mark the item sent though your server never saw it. `redirect: "error"` stops that where `fetch` supports it. React Native's own `fetch` ignores the option, and its types leave it out (Expo's `fetch` takes it), so also serve the outbox's endpoints without redirects (answer an expired login with `401`, not a redirect) and use HTTPS. See [protocol.md](../../docs/protocol.md#redirects).
 
 ## Size limit
 

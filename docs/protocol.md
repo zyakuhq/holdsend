@@ -73,7 +73,7 @@ The error code is read from a JSON body field `code`. Clients pass it to `classi
 - Serve the outbox's endpoints without redirects. Answer an expired login with `401` (tried again later, up to `maxAttempts` answers, then stuck until a person retries), never with a redirect to a sign-in page.
 - Use HTTPS, so a network that intercepts requests cannot answer in your server's name.
 
-React Native's `fetch` may follow redirects whatever `redirect` says, so there the last two points are what protect the item.
+React Native's own `fetch` ignores `redirect` (Expo's takes it), so there the last two points are what protect the item.
 
 A redirect that is part of your setup (http to https, another host, a trailing slash) used to deliver the item and now never does: each try throws, which counts as no answer, so the item waits until `giveUpAfterMs` (24 hours by default, counted while something tries to send) and is then stuck as `"unreachable"`. Point `send()` at the final URL.
 

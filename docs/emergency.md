@@ -30,7 +30,7 @@ const emergency = new EmergencyOutbox({
       headers: { "content-type": "application/json", ...headers },
       body: JSON.stringify(item.payload),
       redirect: "error",
-      signal,
+      signal: signal ?? null,
     });
     // The code tells "still working on it" (409 in_progress) from a refusal.
     const body = await res.json().catch(() => ({}));
