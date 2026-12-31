@@ -53,6 +53,8 @@ app.post("/api/posts", async (req, res) => {
 });
 ```
 
+This is Express 5. For Fastify, Hono and Next.js, and what to change on Express 4, see [the framework guide](https://github.com/zyakuhq/holdsend/blob/main/docs/frameworks.md).
+
 When a post is deleted, call `store.tombstoneResource(tx, { owner, operation: "post.create", resourceRef: postId })` inside the delete's transaction.
 
 ## What exactly once depends on

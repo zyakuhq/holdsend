@@ -16,6 +16,7 @@ Fixes from the final audit of 0.3.0 (docs/audits/2026-12-26-final-audit.md). The
 - Docs: `forgetOwner` does not erase draft updates, which hold the full text; the server README says how. Also there: a `resourceRef` of more than about 2,700 bytes cannot be stored. `sendAll()` with no owner approves only messages without one. Use the same `retryDelaysMs` in every sender. The notes example refuses text with a NUL character instead of answering 500 to every retry.
 
 - Docs: the `send()` in the React Native README did not compile in TypeScript, because React Native's `RequestInit` has no `redirect`; it now declares the option. The browser ones failed under `exactOptionalPropertyTypes` and now pass `signal: signal ?? null`. Nothing changes at run time, so a copy that compiles needs no edit. The README also names the `moduleResolution` settings that work (decision 0044).
+- Docs: [a guide for Express, Fastify, Hono and Next.js](docs/frameworks.md), whose code the test suite runs in each framework (Next.js as a plain handler). If you use `handleIdempotent` on Express 4, read its note: a rejected handler gets no answer there unless you catch it (decision 0045).
 - Tests only: CI type-checks the packed packages and every TypeScript snippet in the docs as an app would, on TypeScript 5.4 to 7.1.
 - Tests only: CI also runs the browser scenarios in Firefox and WebKit (the engine Safari uses), runs the store contract on each browser's own IndexedDB, and runs the Postgres race tests on 15 and 18 as well as 16. No package code changed for it.
 

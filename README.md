@@ -81,7 +81,7 @@ await outbox.add("post.create", { text: "Bridge on 4th street is flooded" });
 await outbox.flush(); // call again whenever the connection comes back
 ```
 
-The wire contract is short and documented in [docs/protocol.md](docs/protocol.md).
+On the server, the endpoint takes a few lines in [Express, Fastify, Hono or Next.js](docs/frameworks.md). The wire contract is short and documented in [docs/protocol.md](docs/protocol.md).
 
 ## Honest limits
 

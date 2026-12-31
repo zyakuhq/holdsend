@@ -34,6 +34,8 @@ const locked = (name) => {
 const NODE = { types: ["node"], lib: ["es2022"] };
 const BROWSER = { types: [], lib: ["es2022", "dom"] };
 const NATIVE = { types: ["react-native"], lib: ["es2022"], module: "esnext" };
+const SIGNED_IN_NODE = `declare function signedInUser(headers: import("node:http").IncomingHttpHeaders): Promise<string | null>;`;
+const SIGNED_IN_FETCH = `declare function signedInUser(headers: Headers): Promise<string | null>;`;
 const SNIPPETS = [
   { page: "README.md", has: "new MemoryStore()", app: BROWSER },
   {
@@ -75,6 +77,13 @@ const SNIPPETS = [
     app: NODE,
     before: `type Req = import("node:http").IncomingMessage & { user: { id: string }; body: { text: string } }; interface Res { status(code: number): Res; set(headers: Record<string, string>): Res; json(body: unknown): Res } declare const app: { post(path: string, run: (req: Req, res: Res) => Promise<void>): void };`,
   },
+  // The handlers import this one, so it is also written as create-post.ts.
+  { page: "docs/frameworks.md", has: "export function createPost", app: NODE, saveAs: "create-post.ts" },
+  { page: "docs/frameworks.md", has: 'from "express"', app: NODE, before: SIGNED_IN_NODE },
+  { page: "docs/frameworks.md", has: 'from "fastify"', app: NODE, before: SIGNED_IN_NODE },
+  { page: "docs/frameworks.md", has: 'from "hono"', app: NODE, before: SIGNED_IN_FETCH },
+  // Next.js apps use "bundler" resolution, so its import has no file extension.
+  { page: "docs/frameworks.md", has: "export async function POST", app: { ...NODE, module: "esnext" }, before: SIGNED_IN_FETCH },
   {
     page: "docs/upgrading.md",
     has: "outbox.retry(key)",
@@ -162,7 +171,7 @@ for (const page of pages) {
     if (known.length !== 1) problems.push(`${page}: a snippet matches ${known.length} entries in SNIPPETS (add one): ${code.split("\n")[0]}`);
     else {
       known[0].seen = true;
-      if (!known[0].skip) programs.push({ name: `${page} "${known[0].has}"`, app: known[0].app, code: `${known[0].before ?? ""}\n${code}\nexport {};\n` });
+      if (!known[0].skip) programs.push({ name: `${page} "${known[0].has}"`, app: known[0].app, saveAs: known[0].saveAs, code: `${known[0].before ?? ""}\n${code}\nexport {};\n` });
     }
   }
 }
@@ -175,7 +184,7 @@ const dir = mkdtempSync(join(tmpdir(), "holdsend-types-"));
 process.on("exit", () => rmSync(dir, { recursive: true, force: true }));
 const app = join(dir, "app");
 execFileSync(process.execPath, [join(ROOT, "scripts", "smoke-packed.mjs"), "--out", app, "--no-run"], { stdio: "inherit" });
-const libraries = ["@types/node", "@types/pg", "@electric-sql/pglite", "react", "react-native", "@react-native-async-storage/async-storage", "@react-native-community/netinfo"].map(locked);
+const libraries = ["@types/node", "@types/pg", "@types/express", "express", "fastify", "hono", "@electric-sql/pglite", "react", "react-native", "@react-native-async-storage/async-storage", "@react-native-community/netinfo"].map(locked);
 const aliases = COMPILERS.map((v) => `ts-${v}@npm:typescript@${v}`);
 execFileSync("npm", ["install", "--no-audit", "--no-fund", "--ignore-scripts", "--no-package-lock", "--legacy-peer-deps", ...libraries, ...EXTRA, ...aliases], { cwd: app, stdio: ["ignore", "ignore", "inherit"] });
 
@@ -183,6 +192,7 @@ const jobs = [];
 programs.forEach((program, i) => {
   const file = `program-${i}.${program.cjs ? "cts" : "ts"}`;
   writeFileSync(join(app, file), program.code);
+  if (program.saveAs) writeFileSync(join(app, program.saveAs), program.code);
   for (const version of COMPILERS) {
     if (program.cjs && COMPILERS.indexOf(version) < COMPILERS.indexOf(CJS_FROM)) continue;
     // Both ways apps find packages. The strictest optional-property setting

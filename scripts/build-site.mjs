@@ -39,6 +39,7 @@ export const PAGES = [
     [
       ["Before you ship", "docs/production.md"],
       ["Final audit brief", "docs/final-audit.md"],
+      ["Express, Fastify, Hono, Next.js", "docs/frameworks.md"],
       ["Upgrading", "docs/upgrading.md"],
       ["Wire protocol", "docs/protocol.md"],
       ["Emergency messages", "docs/emergency.md"],
@@ -98,6 +99,7 @@ export const PAGES = [
       ["0042 Browser tests in three engines", "docs/decisions/0042-three-browser-engines.md"],
       ["0043 Upgrade tests against npm", "docs/decisions/0043-upgrade-tests-against-the-released-packages.md"],
       ["0044 Types as an app gets them", "docs/decisions/0044-type-check-what-an-app-installs.md"],
+      ["0045 A framework guide, not adapters", "docs/decisions/0045-framework-guide-not-adapters.md"],
     ],
   ],
   [

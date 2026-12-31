@@ -55,6 +55,10 @@ What this does not show: WebKit here is Playwright's build of Safari's engine on
 
 `test/upgrade-from-0.2.test.ts` installs the 0.2.0 packages from npm beside this repository's code. 0.2.0 writes a queue and a server table, and the new code carries on, and the other way round. Random histories then run senders and servers of both releases together over a bad network: each item once, none lost. Twelve bugs put in on purpose (2026-12-29), such as a changed fingerprint, storage key or database version, were each caught. `HOLDSEND_RUNS` sets the number of histories. IndexedDB is a fake and Postgres is PGlite here ([decision 0043](decisions/0043-upgrade-tests-against-the-released-packages.md)).
 
+## The framework guide
+
+`test/frameworks.test.ts` takes the code of [frameworks.md](frameworks.md) from the page and runs it over HTTP in Express 5, Fastify 5 and Hono 5, against PGlite. The Next.js handler runs as a plain function from `Request` to `Response`; Next.js itself is not in CI ([decision 0045](decisions/0045-framework-guide-not-adapters.md)).
+
 ## What an app installs
 
 `npm run types:packed` packs the four packages, installs the tarballs outside the repository and type-checks an app against them on four TypeScript releases (5.4 to 7.1): every TypeScript snippet in the READMEs and docs, the real types of `pg`, PGlite, AsyncStorage, NetInfo and MMKV, and calls that must stay type errors ([decision 0044](decisions/0044-type-check-what-an-app-installs.md)). It needs the npm registry, so it is a CI job of its own and not part of `npm run check`.
