@@ -30,7 +30,7 @@ For Postgres, run `postgresDraftSchema()` at startup (several instances at once 
 
 ## Rules for your app
 
-- Send one device's updates one at a time, in order, and give each `baseId` (the update it was written on). Updates sent at once can arrive out of order and show up as a false conflict (reported, never lost).
+- Send one device's updates one at a time, in order, and give each `baseId` (the update it was written on). Updates that arrive out of order show up as a false conflict (reported, never lost). An `Outbox` alone does not keep this order: when one item gets no answer it carries on with the next ([decision 0008](decisions/0008-flush-order.md)). [Hold an edit back](#sending-edits-in-order) until the one it sits on has gone.
 - Keep `writtenAt` the same on every retry of an update, because it is part of what the key stands for. It is for display only; it is not checked against the clock.
 - A payload is plain JSON up to 256 KiB (counted in UTF-8 bytes), without NUL characters or lone surrogates. Larger or malformed updates are answered 400 and not stored. Set your own request size limit too.
 - Postgres needs READ COMMITTED. `pgPoolTransaction` starts every transaction at that level, whatever the database's default; a `transaction` function you write yourself must do the same.
@@ -56,6 +56,25 @@ const both = resolveLinks(state, { seenIds: idsTheTextWasMadeFrom });
 `editLinks` never closes a head, and never builds on a head the person did not load. Keep track of what the edit box was filled from and pass that: if another device wrote on it meanwhile, the new edit and theirs show as a conflict, instead of yours silently replacing theirs as the current version. After a save, the box holds your own update: pass it next, with its `baseRev` (the revision it was written on). If it never reaches the server, because a person discarded it or the server refused it, the next edit falls back to that revision; without `baseRev` it starts a second line, which shows as a conflict. The notes example keeps this in `textFrom`.
 
 `resolveLinks` closes heads, so call it only after a person has seen the heads side by side. `seenIds` is required: only those heads are closed, and a head that arrived meanwhile stays open for the next look. For a combined version, pass the heads its text was made from, not every head drawn since; a head drawn while the person typed is not in their text. Without `chosenId` the update sits on the newest open head in `seenIds`. It throws when `chosenId` is not an open head in `seenIds`, when none of `seenIds` is still open (show the heads again), or when it would settle more than 100 other heads, which the server refuses (settle in steps of at most 101 seen heads).
+
+### Sending edits in order
+
+If the request for a person's first edit is lost and their second gets through, the server sees the second first, and the person is asked to settle a conflict with themselves. So check in `send` that the edit below has left the device:
+
+```ts
+import { Outbox, type Sender } from "@holdsend/core";
+
+const sendInOrder: Sender<DraftEdit> = async (item, context) => {
+  const base = (await outbox.list()).find((e) => e.item.key === item.payload.baseId);
+  if (base?.status === "waiting" || base?.status === "sending") {
+    return { type: "retry", noAnswer: true, error: { message: "Waiting for the edit before it" } };
+  }
+  return sendDraftEdit(item, context); // your request, as in the package README
+};
+const outbox: Outbox<DraftEdit> = new Outbox({ store, send: sendInOrder });
+```
+
+An edit held back this way sends nothing and does not use up an attempt, but it does get a backoff. When a flush has sent something (`report.sent > 0` in `onReport`), call `outbox.reconnected(owner)` and then `kick()`, so the next edit goes at once. An edit that is stuck, or too old to send without asking, does not hold the next one: it waits for the person, and the next edit falls back to its `baseRev`. If the person sends the stuck one later, it shows as a conflict.
 
 ## Limits
 

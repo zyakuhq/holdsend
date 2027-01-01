@@ -15,7 +15,22 @@ const owner = demoUser();
 const isOnline = () => navigator.onLine !== false;
 
 const store = await createWebStore({ name: DRAFTS_NAME });
-const outbox = new Outbox({ store, send: sendDraftUpdate, isOnline });
+const outbox = new Outbox({ store, send: sendInOrder, isOnline });
+
+/**
+ * Sends an edit only once the edit it was written on has left this device. An
+ * outbox carries on with later items when one gets no answer, so the second
+ * edit could arrive first, and the person would see a conflict with
+ * themselves. An edit that waits for the person (stuck, or too old to send
+ * without asking) does not hold the next one: that one falls back to its `baseRev`.
+ */
+async function sendInOrder(item, context) {
+  const base = (await outbox.list()).find((e) => e.item.key === item.payload.baseId);
+  if (base?.status === "waiting" || base?.status === "sending") {
+    return { type: "retry", noAnswer: true, error: { message: "Waiting for the edit before it" } };
+  }
+  return sendDraftUpdate(item, context);
+}
 
 function el(tag, attrs = {}, ...children) {
   const node = document.createElement(tag);
@@ -293,8 +308,14 @@ const flusher = startAutoFlush(outbox, {
   isOnline,
   lock: new SenderLock({ name: DRAFTS_LOCK }),
   onReport: (report) => {
-    if (report !== "skipped" && report.sent > 0) void refreshLog().then(render);
-    else void render();
+    if (report !== "skipped" && report.sent > 0) {
+      // The server answers, so an edit that was held back need not sit out its backoff.
+      void outbox
+        .reconnected(owner)
+        .then(() => flusher.kick())
+        .catch(() => undefined); // a store error: the edit goes after its backoff
+      void refreshLog().then(render);
+    } else void render();
   },
 });
 outbox.subscribe(() => void render());

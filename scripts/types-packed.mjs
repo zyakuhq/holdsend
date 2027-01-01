@@ -50,6 +50,12 @@ const SNIPPETS = [
     app: BROWSER,
     before: `import type { DraftUpdate } from "@holdsend/core/drafts"; declare const logFromServer: DraftUpdate[]; declare const textFrom: { id: string; baseRev?: number } | null; declare const chosenId: string; declare const idsOnScreen: string[]; declare const idsTheTextWasMadeFrom: string[];`,
   },
+  {
+    page: "docs/drafts.md",
+    has: "const sendInOrder",
+    app: BROWSER,
+    before: `import type { Store } from "@holdsend/core"; import type { DraftLinks } from "@holdsend/core/drafts"; type DraftEdit = DraftLinks & { draftId: string }; declare const store: Store<DraftEdit>; declare const sendDraftEdit: Sender<DraftEdit>;`,
+  },
   { page: "docs/emergency.md", has: "new EmergencyOutbox({", app: BROWSER, before: `declare const userId: string; declare const text: string; declare const key: string;` },
   {
     page: "docs/emergency.md",

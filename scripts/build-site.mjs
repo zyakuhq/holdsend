@@ -100,6 +100,7 @@ export const PAGES = [
       ["0043 Upgrade tests against npm", "docs/decisions/0043-upgrade-tests-against-the-released-packages.md"],
       ["0044 Types as an app gets them", "docs/decisions/0044-type-check-what-an-app-installs.md"],
       ["0045 A framework guide, not adapters", "docs/decisions/0045-framework-guide-not-adapters.md"],
+      ["0046 Draft edits in order, by a recipe", "docs/decisions/0046-edits-in-order.md"],
     ],
   ],
   [

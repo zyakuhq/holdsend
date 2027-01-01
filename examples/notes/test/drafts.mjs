@@ -99,7 +99,7 @@ export function runDraftScenarios() {
     // Reload only once the failed attempt has settled. A reload in the middle
     // of a send leaves the item claimed by a sender that is gone, and the next
     // page may take it over only after staleClaimMs (two minutes): safe, but
-    // then the later edit arrives first and the test waits too long.
+    // the later edit waits for it and so would the test.
     await a.page.waitForFunction(() => {
       const items = [...document.querySelectorAll("#outbox li")];
       return items.length === 1 && items[0].dataset.lastAttempt === "no_answer" && items[0].dataset.state !== "sending";
@@ -117,6 +117,52 @@ export function runDraftScenarios() {
     const second = log.find((u) => u.payload.text === "edit after reload");
     assert.equal(second.baseId, first.id, "the edit after the reload sits on the first");
     assert.equal(await conflictVisible(a.page), false);
+    await a.context.close();
+  });
+
+  test("drafts: when only the first edit's request is lost, the second waits for it, not a conflict with itself", async () => {
+    const user = newUser();
+    const a = await device(user, { serviceWorkers: "block" });
+    let losing = true;
+    let lost = 0;
+    await a.context.route("**/api/drafts**", (route) => {
+      if (!losing || !route.request().postData()?.includes("lost on the way")) return route.continue();
+      lost += 1;
+      return route.abort();
+    });
+    await save(a.page, "lost on the way");
+    await save(a.page, "written on top of it");
+    // Both edits have been tried: the first got no answer, the second was held back.
+    await a.page.waitForFunction(() => {
+      const items = [...document.querySelectorAll("#outbox li")];
+      return items.length === 2 && items.every((i) => i.dataset.lastAttempt === "no_answer" && i.dataset.state === "waiting");
+    });
+    assert.ok(lost > 0, "the first edit's request was lost");
+    assert.deepEqual(await serverLog(user), [], "the second edit did not overtake the first");
+    losing = false;
+    // No online event here: the page never went offline, so the retry timers do it.
+    await waitUntil(async () => (await serverLog(user)).length === 2, "both edits on the server", 45_000);
+    const log = await serverLog(user);
+    assert.deepEqual(log.map((u) => u.payload.text), ["lost on the way", "written on top of it"]);
+    assert.equal(log[1].baseId, log[0].id);
+    await waitUntil(() => historyHas(a.page, "written on top of it"), "the page's own log");
+    assert.equal(await conflictVisible(a.page), false);
+    await a.context.close();
+  });
+
+  test("drafts: an edit does not wait for one the server refused", async () => {
+    const user = newUser();
+    const a = await device(user, { serviceWorkers: "block" });
+    await a.context.route("**/api/drafts**", (route) =>
+      route.request().postData()?.includes("refused words")
+        ? route.fulfill({ status: 422, contentType: "application/json", body: JSON.stringify({ code: "invalid_update", message: "no" }) })
+        : route.continue(),
+    );
+    await save(a.page, "refused words");
+    await a.page.waitForSelector("#outbox li[data-status='stuck']");
+    await save(a.page, "better words");
+    await waitUntil(async () => (await serverLog(user)).length === 1, "the second edit on the server");
+    assert.equal((await serverLog(user))[0].payload.text, "better words");
     await a.context.close();
   });
 
