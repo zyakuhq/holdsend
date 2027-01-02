@@ -19,6 +19,8 @@ Run on 2027-01-02 on the files that decide whether an item is lost or sent twice
 | server: `handler`, `memory-store` | 252 | 36 | 13 |
 | core: `key` | 41 | 39 | 8 |
 
+`emergency`, run the same day with its own random histories, was already well held: 11 of 141 not caught, all limits moved by one or starting values that are always overwritten. It is not in the table and got no new test.
+
 The code was right in every case: no bug was found in the packages. What was missing were tests. Until now, each of these could have broken without one failing:
 
 - a flush that failed under Web Locks running a second time under the localStorage lease;
@@ -42,4 +44,4 @@ Running the suite many times at once also showed that one Background Sync test f
 
 - Run it in CI or in `npm run check`. A file takes from half a minute to a quarter of an hour, and its answer needs a person. `npm run mutate` runs it by hand.
 - Chase zero. A test for a guard that cannot matter only makes the code harder to change.
-- Cover everything. Not run: `postgres-store` and `drafts` (most of their rules are SQL or have their own contract checks with planted faults), `emergency`, the auto-flush helpers, and the examples. The quick tests came first and the slow suites were left out, so "not caught before" means by the suites that exercise the file, not by all of them. The browser tests in CI were not counted either; they cover some of the same ground.
+- Cover everything. Not run: `postgres-store` and `drafts` (most of their rules are SQL or have their own contract checks with planted faults), the auto-flush helpers, and the examples. The quick tests came first and the slow suites were left out, so "not caught before" means by the suites that exercise the file, not by all of them. The browser tests in CI were not counted either; they cover some of the same ground.
