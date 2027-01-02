@@ -29,8 +29,10 @@ describe("Background Sync interrupted by lost connectivity", () => {
         return { type: "sent" };
       },
     });
-    await outbox.add("post.create", { text: "first" }, { owner: "person" });
-    await outbox.add("post.create", { text: "second" }, { owner: "person" });
+    // Two items written in the same millisecond go in the store's order, which here is by random key.
+    const writtenAt = Date.now();
+    await outbox.add("post.create", { text: "first" }, { owner: "person", writtenAt: writtenAt - 1 });
+    await outbox.add("post.create", { text: "second" }, { owner: "person", writtenAt });
 
     await expect(sync(outbox)).rejects.toThrow(/still waiting/);
     expect(sent).toEqual(["first"]);

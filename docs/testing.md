@@ -41,6 +41,16 @@ A test that passes against broken code proves nothing. Each of these deliberate 
 | IndexedDB connection not reopened after the browser closes it | web reconnection test |
 | Background sync reports success while items still wait | web background-sync test |
 
+## What the tests do not notice
+
+Those bugs were chosen by hand. `npm run mutate` makes every small change of a few kinds to one source file, one at a time, and lists the ones that no test caught:
+
+```sh
+npm run mutate -- packages/core/src/transitions.ts packages/core/test never-twice
+```
+
+The first run over the files that decide whether an item is lost or sent twice (2027-01-02) found no bug in the packages and many rules without a test. They now have one, in the files named `*-pinned.test.ts`. What is left was read one by one and makes no difference to an app ([decision 0047](decisions/0047-change-the-code-and-see-what-notices.md)). It takes minutes per file and its answer needs a person, so it is not part of CI.
+
 ## Real Postgres
 
 `packages/server/test/real-postgres.test.ts` runs in CI against Postgres 15, 16 and 18 servers with a pool of ten connections: sixty concurrent copies of one request must create one row, and twenty concurrent takeovers of a stale claim must produce one winner while the old owner's commit fails. Locally it runs when `HOLDSEND_PG_URL` is set. `schema-locks-real-postgres.test.ts` runs in the same job: running `postgresSchema()` again while another transaction has the table open must not wait for it (issue #54). `transaction-real-postgres.test.ts` checks the transaction itself: a write the app's caught error rolled back is not answered `201`, a connection killed during `create` frees the claim without crashing the process, and twenty edits of one draft get twenty revisions when the database default is REPEATABLE READ or SERIALIZABLE ([decision 0028](decisions/0028-the-postgres-transaction.md)). `pg-pool-transaction.test.ts` checks the same rules against a fake pool in every run.

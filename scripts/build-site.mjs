@@ -101,6 +101,7 @@ export const PAGES = [
       ["0044 Types as an app gets them", "docs/decisions/0044-type-check-what-an-app-installs.md"],
       ["0045 A framework guide, not adapters", "docs/decisions/0045-framework-guide-not-adapters.md"],
       ["0046 Draft edits in order, by a recipe", "docs/decisions/0046-edits-in-order.md"],
+      ["0047 What the tests do not notice", "docs/decisions/0047-change-the-code-and-see-what-notices.md"],
     ],
   ],
   [
